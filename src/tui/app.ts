@@ -6,20 +6,21 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { CombinedAutocompleteProvider, type Component, Container, Editor, Loader, type Markdown, ProcessTerminal, Text, type TUI, TuiMainScreen, matchesKey } from "@earendil-works/pi-tui";
 import { type StartOptions, createAgent, defaultModel, modelProblem, startSettings } from "../app.ts";
-import { configuredProviders, listModels, listProviders, modelInfo, providerKey } from "../catalog/index.ts";
+import { configuredProviders, listModels, listProviders, modelInfo, probeEndpoint, providerKey } from "../catalog/index.ts";
 import type { Agent, UserInput } from "../core/agent.ts";
 import { estimateTokens, usableWindow } from "../core/compaction.ts";
-import { MODES, type PermissionMode, type Settings, VERSION, addProjectRule, isTrusted, saveKey, updateUserSettings } from "../core/config.ts";
+import { MODES, type PermissionMode, type Settings, VERSION, addProjectRule, home, isTrusted, readJson, saveKey, updateUserSettings, writeJson } from "../core/config.ts";
 import type { AgentEvent } from "../core/events.ts";
 import { exportHtml, exportMarkdown } from "../core/export.ts";
 import { systemPrompt } from "../core/prompt.ts";
 import { Session, listSessions } from "../core/session.ts";
 import { INSTRUCTION_FILES, expandCommand, loadCommands } from "../core/workspace.ts";
 import { McpHub } from "../mcp/client.ts";
-import type { Effort, ImageBlock } from "../providers/types.ts";
+import type { Effort, ImageBlock, Protocol } from "../providers/types.ts";
 import type { Host, PermissionAnswer, PermissionRequest, Question } from "../tools/types.ts";
 import { errorText } from "../tools/util.ts";
 import { Banner, type Choice, ChoiceDialog, FilterDialog, Footer, TextDialog, ToolBlock, UserBlock, assistantBlock, note } from "./components.ts";
+import { clipboardImage, words } from "./clipboard.ts";
 import { THEMES, setTheme, theme } from "./theme.ts";
 
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
@@ -31,6 +32,7 @@ const COMMANDS: [name: string, description: string][] = [
   ["effort", "Reasoning effort: none, low, medium, high, max"],
   ["mode", "Permission mode: default, accept-edits, plan, bypass"],
   ["permissions", "Show the rules, or add one: /permissions allow Bash(npm test:*)"],
+  ["connect", "Add a provider or your own API address (a local model, a gateway), then pick a model"],
   ["keys", "API keys: /keys, /keys set NAME"],
   ["new", "Start a new session"],
   ["clear", "Start a new session (same as /new)"],
@@ -57,6 +59,7 @@ const HELP = `Keys
   Shift+Enter      new line (also Ctrl+J)
   Esc              interrupt the work in progress
   Shift+Tab        next permission mode (default → accept-edits → plan → bypass)
+  Ctrl+V           paste the image of the clipboard (a dropped image file works too)
   Ctrl+O           show or hide full tool outputs
   Ctrl+C           interrupt, clear the line, or leave (twice)
   @                mention a file · !command runs a shell command · /command`;
@@ -102,6 +105,7 @@ class App implements Host {
     tui.setFocus(this.editor);
     this.editor.onSubmit = (text) => void this.submit(text);
     tui.addInputListener((data) => this.onKey(data));
+    this.remember();
     tui.start();
     const done = new Promise<number>((resolve) => (this.exit = resolve));
     try {
@@ -159,23 +163,74 @@ class App implements Host {
 
   /** First launch: pick a provider, paste a key, pick a model. */
   private async setup(): Promise<boolean> {
-    this.say("Welcome. Maxxing Code needs a model: pick a provider, give its API key, choose a model.", theme.text);
+    this.say("Welcome. Maxxing Code needs a model: pick a provider (or your own API address), give its key, choose a model.", theme.text);
+    const model = await this.connect();
+    if (model) this.options.model = model;
+    return !!model;
+  }
+
+  /** Picks a provider or an address of your own, stores its key, picks a model. Returns the model, saved as the default. */
+  private async connect(): Promise<string | undefined> {
     const top = ["anthropic", "openai", "google", "openrouter", "deepseek", "mistral", "groq", "xai"];
-    const providers = listProviders(this.settings).sort((a, b) => (top.indexOf(a.id) + 1 || 99) - (top.indexOf(b.id) + 1 || 99) || a.name.localeCompare(b.name));
-    const id = await this.filter("Provider", providers.map((p) => ({ value: p.id, label: p.name, description: providerKey(p) ? "key found" : p.env[0] })));
-    const provider = providers.find((p) => p.id === id);
-    if (!provider) return false;
-    if (!providerKey(provider) && provider.env[0]) {
+    const providers = listProviders(this.settings).sort((a, b) => Number(!!b.custom) - Number(!!a.custom) || (top.indexOf(a.id) + 1 || 99) - (top.indexOf(b.id) + 1 || 99) || a.name.localeCompare(b.name));
+    const CUSTOM = "+custom";
+    const id = await this.filter("Provider", [
+      { value: CUSTOM, label: "Custom API", description: "any address: local model, gateway…" },
+      ...providers.map((p) => ({ value: p.id, label: p.name, description: p.custom ? (p.baseURL ?? "your own") : providerKey(p) ? "key found" : p.env[0] })),
+    ]);
+    if (!id) return undefined;
+    const providerId = id === CUSTOM ? await this.customApi() : id;
+    if (!providerId) return undefined;
+    Object.assign(this.settings, startSettings(this.options)); // same object: the agent reads it too
+    const provider = listProviders(this.settings).find((p) => p.id === providerId);
+    if (!provider) return undefined;
+    if (!providerKey(provider) && provider.env[0] && !provider.custom) {
       const key = await this.askText(`API key for ${provider.name} (${provider.env[0]})`, "paste the key: it is stored in a file only you can read");
-      if (!key) return false;
+      if (!key) return undefined;
       saveKey(provider.env[0], key);
     }
-    const model = await this.filter(`Model of ${provider.name}`, listModels(provider.id).map((m) => ({ value: `${provider.id}/${m}`, label: m, description: describeModel(`${provider.id}/${m}`) })));
-    if (!model) return false;
-    updateUserSettings((s) => (s.model = model));
-    this.settings = startSettings(this.options);
-    this.options.model = model;
-    return true;
+    const models = listModels(provider.id);
+    const picked = models.length
+      ? await this.filter(`Model of ${provider.name}`, models.map((m) => ({ value: m, label: m, description: describeModel(`${provider.id}/${m}`) })))
+      : await this.askText(`Model of ${provider.name}`, "the server did not list its models: type the name of one");
+    if (!picked) return undefined;
+    const model = `${provider.id}/${picked}`;
+    updateUserSettings((s) => {
+      s.model = model;
+      const mine = s.providers?.[provider.id];
+      if (mine && !mine.models?.includes(picked)) mine.models = [...(mine.models ?? []), picked];
+    });
+    Object.assign(this.settings, startSettings(this.options)); // same object: the agent reads it too
+    return model;
+  }
+
+  /** Asks for an address and a key, checks what the server answers, and saves it as a provider. Returns its id. */
+  private async customApi(): Promise<string | undefined> {
+    const url = await this.askText("Address of the API", "for example http://localhost:11434 (Ollama), http://localhost:1234 (LM Studio), https://api.example.com/v1");
+    if (!url || !/^https?:\/\//.test(url.trim())) return url ? (this.say("The address must start with http:// or https://.", theme.warning), undefined) : undefined;
+    const key = (await this.askText("API key", "leave empty when the server needs none (a local model)")) ?? "";
+    const kind = await this.choose("Which API does it speak?", undefined, [
+      { value: "openai-chat", label: "OpenAI compatible", description: "Ollama, LM Studio, vLLM, llama.cpp, most gateways and services" },
+      { value: "anthropic", label: "Anthropic Messages" },
+      { value: "openai-responses", label: "OpenAI Responses" },
+      { value: "gemini", label: "Gemini" },
+    ]);
+    if (!kind) return undefined;
+    const found = await probeEndpoint(url, key || undefined);
+    const baseURL = found?.baseURL ?? url.trim().replace(/\/+$/, "");
+    const host = new URL(baseURL).hostname;
+    const local = /^(localhost|127\.|0\.0\.0\.0|\[?::1)/.test(host);
+    let id = local ? "local" : (host.split(".").at(-2) ?? host).replace(/[^a-z0-9]/gi, "").toLowerCase() || "custom";
+    const taken = listProviders(this.settings).find((p) => p.id === id);
+    if (taken && taken.baseURL !== baseURL) id = `${id}-${new URL(baseURL).port || "api"}`;
+    const size = found?.context ?? Number.parseInt((await this.askText("Context size of its models, in tokens", "the server did not say: 128000 is a common value, a local model often has 8192 to 32768 (empty = 128000)")) ?? "", 10);
+    const apiKeyEnv = key ? `${id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY` : undefined;
+    if (apiKeyEnv) saveKey(apiKeyEnv, key);
+    updateUserSettings((s) => {
+      s.providers = { ...s.providers, [id]: { protocol: kind as Protocol, baseURL, apiKeyEnv, name: local ? "Local model" : host, models: found?.models, context: size > 0 ? size : undefined } };
+    });
+    this.say(found ? `${baseURL} answers: ${found.models.length} model(s).` : `${baseURL} did not list its models (it may still work): saved as "${id}".`, found ? theme.success : theme.warning);
+    return id;
   }
 
   // --- transcript ---------------------------------------------------------
@@ -249,6 +304,9 @@ class App implements Host {
         this.streamed = "";
         break;
       case "assistant_message":
+        // a model that cannot call tools writes the call as text instead: say so rather than leave the user guessing
+        if (!event.message.content.some((b) => b.type === "tool_call") && /^\s*(```\w*\s*)?\{\s*"name"\s*:\s*"[^"]+"\s*,\s*"(arguments|parameters)"/.test(this.streamed))
+          this.say("This model wrote a tool call as plain text instead of making it: it does not handle tools well. Pick another model with /model.", theme.warning);
         this.streaming = undefined;
         this.streamed = "";
         break;
@@ -324,6 +382,12 @@ class App implements Host {
       this.agent.setMode(MODES[(MODES.indexOf(this.agent.mode) + 1) % MODES.length]!);
       return this.refresh(), { consume: true };
     }
+    if (matchesKey(data, "ctrl+v")) {
+      const pasted = clipboardImage();
+      if (pasted.path) this.editor.insertTextAtCursor(`${pasted.path} `);
+      else this.say(pasted.problem ?? "No image in the clipboard.");
+      return { consume: true };
+    }
     if (matchesKey(data, "ctrl+o")) {
       this.expanded = !this.expanded;
       return this.tui.requestRender(true), { consume: true };
@@ -337,11 +401,19 @@ class App implements Host {
     return undefined;
   }
 
+  /** The last messages typed, kept between launches (arrow up brings them back). */
+  private remember(text?: string): void {
+    const path = join(home(), "history.json");
+    const past = (readJson<string[]>(path) ?? []).filter((line) => line !== text);
+    if (text === undefined) for (const line of past) this.editor.addToHistory(line);
+    else writeJson(path, [...past, text].slice(-300), 0o600);
+  }
+
   /** Text typed by the user, with the images it points to and the shell output gathered since. */
   private input(text: string): UserInput {
     const images: ImageBlock[] = [];
-    for (const word of text.split(/\s+/)) {
-      const path = resolve(this.options.cwd, word.replace(/^@/, "").replace(/^['"]|['"]$/g, ""));
+    for (const word of words(text)) {
+      const path = resolve(this.options.cwd, word.replace(/^@/, ""));
       const type = IMAGE_TYPES[extname(path).toLowerCase()];
       if (type && existsSync(path)) images.push({ type: "image", mediaType: type, data: readFileSync(path).toString("base64") });
     }
@@ -355,6 +427,7 @@ class App implements Host {
     if (!text || !this.agent) return;
     this.editor.setText("");
     this.editor.addToHistory(text);
+    this.remember(text);
     try {
       if (text.startsWith("!")) return await this.shell(text.slice(1).trim());
       if (text.startsWith("/")) {
@@ -513,6 +586,16 @@ class App implements Host {
         const p = this.settings.permissions ?? {};
         return this.say(`Mode: ${agent.mode}\nAllow: ${p.allow?.join(", ") || "none"}\nAsk:   ${p.ask?.join(", ") || "none"}\nDeny:  ${p.deny?.join(", ") || "none"}\n\nAdd one: /permissions allow Bash(npm test:*)   ·   /permissions deny Read(.env)`, theme.text);
       }
+      case "connect": {
+        if (!idle()) return;
+        const model = await this.connect();
+        if (!model) return;
+        agent.model = model;
+        this.options.model = model;
+        agent.session.append({ type: "meta", key: "model", value: model });
+        this.refresh();
+        return this.say(`Model: ${model}`);
+      }
       case "keys": {
         const [action, keyName] = args.split(/\s+/);
         if (action === "set" && keyName) {
@@ -593,7 +676,7 @@ class App implements Host {
       case "agents":
         return this.say(agent.agentTypes.length ? agent.agentTypes.map((a) => `  ${a.name}: ${a.description.slice(0, 100)}`).join("\n") : "No agent type here. Put one in .maxxing/agents/<name>.md.", theme.text);
       case "mcp":
-        return this.say(this.hub.status.length ? this.hub.status.map((s) => `  ${s.name}: ${s.state}${s.state === "connected" ? `, ${s.tools} tools` : ` (${s.error})`}`).join("\n") : 'No MCP server. Add one under "mcpServers" in ~/.maxxing-code/settings.json or in .mcp.json.', theme.text);
+        return this.say(this.hub.status.length ? this.hub.status.map((s) => `  ${s.name}: ${s.state}${s.state === "connected" ? `, ${s.tools} tools` : ` (${s.error})`}`).join("\n") : "No MCP server. Add one from a shell: maxxing-code mcp add NAME URL (or: add NAME -- COMMAND ARGS…), then start again.", theme.text);
       case "export": {
         const file = resolve(this.options.cwd, args || `session-${agent.session.id}.md`);
         writeFileSync(file, file.endsWith(".html") ? await exportHtml(agent.session) : exportMarkdown(agent.session));

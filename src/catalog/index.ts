@@ -40,7 +40,11 @@ export async function refreshCatalog(): Promise<string> {
   return `${Object.keys(fresh.providers).length} providers (${fresh.updated})`;
 }
 
+/** Endpoints of the user's settings, remembered so that model lookups know their models and context size. */
+let own: NonNullable<Settings["providers"]> = {};
+
 export function listProviders(settings: Settings): ProviderInfo[] {
+  own = settings.providers ?? own;
   const out: ProviderInfo[] = Object.entries(catalog().providers).map(([id, p]) => ({ id, name: p.name, protocol: p.protocol, env: p.env, baseURL: p.baseURL }));
   for (const [id, p] of Object.entries(settings.providers ?? {})) {
     const known = out.find((o) => o.id === id);
@@ -63,7 +67,8 @@ export function splitModel(ref: string): { provider: string; model: string } {
 
 export function modelInfo(ref: string): ModelInfo {
   const { provider, model } = splitModel(ref);
-  const raw = catalog().providers[provider]?.models[model];
+  const mine = own[provider];
+  const raw = catalog().providers[provider]?.models[model] ?? (mine?.models?.includes(model) || mine?.context ? ([mine.context ?? 128_000, 8_192, 0, 0, 0, 0, "i"] as RawModel) : undefined);
   const [context, maxOutput, input, output, cacheRead, cacheWrite, flags] = raw ?? [128_000, 8_192, 0, 0, 0, 0, ""];
   return {
     provider,
@@ -77,7 +82,25 @@ export function modelInfo(ref: string): ModelInfo {
   };
 }
 
-export const listModels = (provider: string): string[] => Object.keys(catalog().providers[provider]?.models ?? {});
+export const listModels = (provider: string): string[] => [...new Set([...(own[provider]?.models ?? []), ...Object.keys(catalog().providers[provider]?.models ?? {})])];
+
+/** Asks an endpoint which models it serves; tries the address as given, then with /v1. */
+export async function probeEndpoint(url: string, key?: string): Promise<{ baseURL: string; models: string[]; context?: number } | undefined> {
+  const base = url.trim().replace(/\/+$/, "");
+  for (const baseURL of [base, `${base}/v1`]) {
+    try {
+      const headers: Record<string, string> = key ? { Authorization: `Bearer ${key}`, "x-api-key": key, "anthropic-version": "2023-06-01" } : {};
+      const response = await fetch(`${baseURL}/models`, { headers, signal: AbortSignal.timeout(8000) });
+      if (!response.ok) continue;
+      const body = (await response.json()) as { data?: Record<string, unknown>[]; models?: Record<string, unknown>[] };
+      const list = body.data ?? body.models;
+      if (!Array.isArray(list)) continue;
+      const sizes = list.map((m) => Number(m.context_length ?? m.context_window ?? m.max_context_length ?? m.inputTokenLimit)).filter((n) => n > 0);
+      return { baseURL, models: list.map((m) => String(m.id ?? m.name ?? "").replace(/^models\//, "")).filter(Boolean), context: sizes.length ? Math.min(...sizes) : undefined };
+    } catch {}
+  }
+  return undefined;
+}
 
 /** Cost in dollars of one call, from the catalog prices (per million tokens). */
 export function costOf(ref: string, usage: Usage): number {

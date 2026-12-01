@@ -2,9 +2,12 @@
 // official SDK and exposes their tools as ordinary tools named
 // mcp__<server>__<tool>.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { type McpServerConfig, type Settings, VERSION, isTrusted } from "../core/config.ts";
+import { authProvider, signedIn } from "./auth.ts";
 import type { ImageBlock } from "../providers/types.ts";
 import type { Tool } from "../tools/types.ts";
 import { bound, errorText } from "../tools/util.ts";
@@ -25,7 +28,9 @@ export class McpHub {
         try {
           const client = new Client({ name: "maxxing-code", version: VERSION });
           const transport = config.url
-            ? new StreamableHTTPClientTransport(new URL(config.url), { requestInit: { headers: config.headers } })
+            ? /\/sse\/?$/.test(new URL(config.url).pathname)
+              ? new SSEClientTransport(new URL(config.url), { requestInit: { headers: config.headers } })
+              : new StreamableHTTPClientTransport(new URL(config.url), { requestInit: { headers: config.headers }, authProvider: signedIn(config.url) ? authProvider(config.url) : undefined })
             : new StdioClientTransport({ command: config.command ?? "", args: config.args ?? [], env: { ...(process.env as Record<string, string>), ...config.env }, cwd, stderr: "ignore" });
           await client.connect(transport, { timeout: 30_000 });
           const { tools } = await client.listTools();
@@ -33,7 +38,8 @@ export class McpHub {
           for (const tool of tools) this.tools.push(this.wrap(name, client, tool));
           this.status.push({ name, state: "connected", tools: tools.length });
         } catch (error) {
-          this.status.push({ name, state: "failed", tools: 0, error: errorText(error) });
+          const needsSignIn = config.url && (error instanceof UnauthorizedError || (error as { code?: number }).code === 401 || /\b401\b|unauthorized|sign-in needed/i.test(errorText(error)));
+          this.status.push({ name, state: "failed", tools: 0, error: needsSignIn ? `sign-in needed: maxxing-code mcp login ${name}` : errorText(error) });
         }
       }),
     );

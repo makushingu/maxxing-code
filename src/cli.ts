@@ -28,6 +28,7 @@ Commands
   models [provider] [--refresh]          providers and models of the catalog
   sessions                               sessions of this folder
   export <id> [file.md | file.html]      a session as Markdown or HTML
+  mcp [list | add | remove | login]      MCP servers: add NAME URL, add NAME -- COMMAND ARGS…, login NAME
   doctor                                 check the installation
   update [check]                         install the latest version (check: only say if there is one)
 `;

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Effort, Protocol } from "../providers/types.ts";
 
-export const VERSION = "0.1.3";
+export const VERSION = "0.2.0";
 export const REPO = "romainmaxxing/maxxing-code"; // where releases are published
 export const home = () => process.env.MAXXING_CODE_HOME ?? join(homedir(), ".maxxing-code");
 export const PROJECT_DIRS = [".maxxing", ".claude"] as const; // native first, then the compatible one
@@ -12,7 +12,8 @@ export const PROJECT_DIRS = [".maxxing", ".claude"] as const; // native first, t
 export type PermissionMode = "default" | "accept-edits" | "plan" | "bypass";
 export const MODES: PermissionMode[] = ["default", "accept-edits", "plan", "bypass"];
 
-export type CustomProvider = { protocol: Protocol; baseURL?: string; apiKeyEnv?: string; name?: string };
+/** An endpoint of your own: `models` lists what it serves, `context` is the context size of those models. */
+export type CustomProvider = { protocol: Protocol; baseURL?: string; apiKeyEnv?: string; name?: string; models?: string[]; context?: number };
 export type McpServerConfig = { command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string> };
 
 export type Settings = {

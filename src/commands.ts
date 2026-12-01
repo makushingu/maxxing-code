@@ -2,7 +2,8 @@
 import { writeFileSync } from "node:fs";
 import { catalog, configuredProviders, listModels, listProviders, modelInfo, providerKey, refreshCatalog } from "./catalog/index.ts";
 import { defaultModel, modelProblem } from "./app.ts";
-import { VERSION, getKey, home, loadKeys, loadSettings, saveKey } from "./core/config.ts";
+import { VERSION, getKey, home, loadKeys, loadSettings, saveKey, updateUserSettings } from "./core/config.ts";
+import { signIn, signOut } from "./mcp/auth.ts";
 import { exportHtml, exportMarkdown } from "./core/export.ts";
 import { Session, findSession, listSessions } from "./core/session.ts";
 import { INSTRUCTION_FILES, loadInstructions, loadSkills } from "./core/workspace.ts";
@@ -112,6 +113,42 @@ async function doctor(_args: string[], context: Context): Promise<number> {
   return lines.some(([ok]) => ok === false) ? 1 : 0;
 }
 
+/** MCP servers of the user's settings: list, add, remove, sign in. */
+async function mcp(args: string[], context: Context): Promise<number> {
+  const [action = "list", name, ...rest] = args;
+  const servers = loadSettings(context.cwd).mcpServers ?? {};
+  const usage = "Usage: maxxing-code mcp [list | add NAME URL | add NAME -- COMMAND ARGS… | remove NAME | login NAME | logout NAME]";
+  if (action === "list") {
+    const { McpHub } = await import("./mcp/client.ts");
+    const hub = new McpHub();
+    await hub.connect(servers, context.cwd);
+    print(hub.status.length ? hub.status.map((s) => `${s.state === "connected" ? "ok  " : "FAIL"} ${s.name}: ${s.state === "connected" ? `${s.tools} tools` : s.error}  (${servers[s.name]!.url ?? [servers[s.name]!.command, ...(servers[s.name]!.args ?? [])].join(" ")})`).join("\n") : `No MCP server yet.\n${usage}`);
+    await hub.close();
+    return 0;
+  }
+  if (!name) throw new Error(usage);
+  if (action === "add") {
+    if (!rest.length) throw new Error(usage);
+    const config = /^https?:\/\//.test(rest[0]!) ? { url: rest[0]! } : { command: rest[0]!, args: rest.slice(1) };
+    updateUserSettings((s) => (s.mcpServers = { ...s.mcpServers, [name]: config }));
+    print(`Added ${name}. Check it with: maxxing-code mcp list`);
+    return 0;
+  }
+  const server = servers[name];
+  if (!server) throw new Error(`No MCP server named "${name}". maxxing-code mcp list shows them.`);
+  if (action === "remove") {
+    updateUserSettings((s) => void delete s.mcpServers?.[name]);
+    if (server.url) signOut(server.url);
+    print(`Removed ${name}.`);
+    return 0;
+  }
+  if ((action === "login" || action === "logout") && !server.url) throw new Error(`${name} is a local command: there is nothing to sign in to.`);
+  if (action === "logout") return signOut(server.url!), print(`Signed out of ${name}.`), 0;
+  if (action !== "login") throw new Error(usage);
+  print(`Signed in to ${name}: ${await signIn(server.url!, print)} tools.`);
+  return 0;
+}
+
 const update = (args: string[]) => runUpdate(args, print);
 
-export const COMMANDS: Record<string, (args: string[], context: Context) => Promise<number>> = { keys, models, sessions, export: exportCommand, doctor, update };
+export const COMMANDS: Record<string, (args: string[], context: Context) => Promise<number>> = { keys, models, sessions, export: exportCommand, doctor, update, mcp };

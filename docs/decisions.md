@@ -54,6 +54,6 @@ Deny rules hold in every mode, bypass included. Compound shell commands are spli
 Killing a build or a test suite at an arbitrary timeout wastes the work and confuses the model. At the timeout the
 command keeps running, its output goes to a log file, and the model is told where to look.
 
-## Not in 0.1
-Subscription logins, LSP, plugins and hooks, native Windows, a desktop app, session sharing, an HTTP server,
-OAuth for remote MCP servers. Each can come later; none is needed to be good.
+## Not there
+Subscription logins, LSP, plugins and hooks, native Windows, a desktop app, session sharing, an HTTP server, a
+sandbox on macOS. Each can come later; none is needed to be good. (Sign-in for remote MCP servers came in 0.2.)

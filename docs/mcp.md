@@ -1,9 +1,30 @@
 # MCP
 
 [MCP](https://modelcontextprotocol.io) servers give the agent more tools (a database, a browser, an issue
-tracker…). Maxxing Code is an MCP client for local servers (stdio) and remote ones (streamable HTTP).
+tracker…). Maxxing Code is an MCP client for local servers (stdio) and remote ones (streamable HTTP, and the older SSE for an
+address that ends in `/sse`).
 
-## Declaring servers
+## Adding servers
+
+```sh
+maxxing-code mcp add docs https://mcp.example.com/mcp          # a remote server
+maxxing-code mcp add files -- npx -y @modelcontextprotocol/server-filesystem ~/notes   # a local command
+maxxing-code mcp list                                          # connects to each and says what it found
+maxxing-code mcp remove docs
+```
+
+A remote server that asks you to sign in (OAuth) says `sign-in needed` in the list:
+
+```sh
+maxxing-code mcp login docs      # opens the sign-in page, waits for the browser to come back
+maxxing-code mcp logout docs
+```
+
+The browser comes back to `http://127.0.0.1:38476` on the machine where the command runs, so run it on the machine
+that has the browser. What the sign-in gives is kept in `~/.maxxing-code/mcp-auth.json`, readable by you only, and
+renewed without asking.
+
+## Declaring servers by hand
 
 For you, in every project: `~/.maxxing-code/settings.json`
 

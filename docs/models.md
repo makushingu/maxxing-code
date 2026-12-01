@@ -32,12 +32,16 @@ Subscriptions (ChatGPT, Claude, Copilot logins) are not supported: API keys only
 
 ## Your own endpoint
 
-Declare it in `~/.maxxing-code/settings.json`:
+Any address works: a local model (Ollama, LM Studio, vLLM, llama.cpp), a gateway, a compatible service. In the
+terminal, `/connect` then **Custom API**: type the address, the key (empty for a server that needs none), the kind
+of API, and pick a model from the list the server gives. The first launch offers the same choice.
+
+It is saved in `~/.maxxing-code/settings.json`, which you can also write by hand:
 
 ```json
 {
   "providers": {
-    "local": { "protocol": "openai-chat", "baseURL": "http://localhost:11434/v1" },
+    "local": { "protocol": "openai-chat", "baseURL": "http://localhost:11434/v1", "models": ["qwen3-coder"], "context": 32768 },
     "work": { "protocol": "anthropic", "baseURL": "https://llm.example.com", "apiKeyEnv": "WORK_LLM_KEY", "name": "Work gateway" }
   },
   "model": "local/qwen3-coder"
@@ -45,7 +49,12 @@ Declare it in `~/.maxxing-code/settings.json`:
 ```
 
 `protocol` is one of `openai-chat`, `openai-responses`, `anthropic`, `gemini`. Without `apiKeyEnv`, no key is sent.
-The same block can override the `baseURL` of a known provider.
+The same block can override the `baseURL` of a known provider. `models` is what `/model` lists for it, and
+`context` is the context size of its models in tokens (128,000 when absent): set it to what the server really
+allows, since the conversation is summarized when it gets close to that size. Costs of your own endpoints show as 0.
+
+Small local models often cannot call tools: they write the call as text and nothing happens. Maxxing Code says so
+when it sees it; pick a model made for tool use.
 
 ## Costs
 

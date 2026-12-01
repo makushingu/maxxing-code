@@ -59,7 +59,9 @@ it asks before changing a file or running a command:
 | `!command` | run a shell command yourself; its output is given to the agent with your next message |
 | `/` | commands |
 
-A path to an image (`png`, `jpg`, `gif`, `webp`) in your message attaches the image, for models that read images.
+A path to an image (`png`, `jpg`, `gif`, `webp`) in your message attaches the image, for models that read images:
+type it, drop the file on the terminal, or press Ctrl+V to paste the image of the clipboard (on Linux this needs
+`wl-paste` or `xclip`). Arrow up brings back the messages of earlier launches.
 
 ## Commands
 
@@ -70,6 +72,7 @@ A path to an image (`png`, `jpg`, `gif`, `webp`) in your message attaches the im
 | `/effort [level]` | reasoning effort: none, low, medium, high, max |
 | `/mode [mode]` | permission mode |
 | `/permissions` | show the rules; `/permissions allow Bash(npm test:*)`, `/permissions deny Read(.env)` |
+| `/connect` | add a provider, or your own API address (a local model, a gateway), then pick a model |
 | `/keys`, `/keys set NAME` | API keys |
 | `/new`, `/clear` | start a new session |
 | `/resume [id]` | resume an earlier session of this folder |
@@ -100,5 +103,5 @@ maxxing-code acp                    Agent Client Protocol on stdio (see ACP)
   -c, --continue                    -r, --resume <id>
   --allow <rule>  --deny <rule>     --cwd <dir>     --verbose
 
-maxxing-code keys | models [provider] [--refresh] | sessions | export <id> [file] | doctor | update [check]
+maxxing-code keys | models [provider] [--refresh] | sessions | export <id> [file] | mcp … | doctor | update [check]
 ```

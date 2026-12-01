@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+- `/connect`: add a provider from the terminal, or **Custom API**: any address and key (a local model, a gateway).
+  The models are read from the server; `models` and `context` describe an endpoint of your own in the settings.
+- Ctrl+V pastes the image of the clipboard; a dropped image file with spaces in its name is attached too.
+- The messages you typed are kept between launches (arrow up).
+- `maxxing-code mcp add | list | remove`, and `mcp login | logout` for servers that ask for a sign-in (OAuth).
+  Addresses ending in `/sse` use the older SSE transport.
+- A model that writes a tool call as text instead of making it is reported.
+
 ## 0.1.3
 
 - `maxxing-code update` installs the latest release in place (checksum verified); `update check` only reports.
