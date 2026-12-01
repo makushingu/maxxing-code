@@ -22,7 +22,10 @@ export type Settings = {
   theme?: string;
   permissions?: { allow?: string[]; deny?: string[]; ask?: string[] };
   providers?: Record<string, CustomProvider>;
+  /** MCP servers of the user's own settings. */
   mcpServers?: Record<string, McpServerConfig>;
+  /** MCP servers declared by the project folder: started only once the folder is trusted. */
+  projectMcpServers?: Record<string, McpServerConfig>;
   sandbox?: boolean;
   trustedFolders?: string[];
 };
@@ -59,7 +62,7 @@ export function loadSettings(cwd: string): Settings {
   for (const dir of ancestors(cwd))
     for (const sub of [...PROJECT_DIRS].reverse()) files.push(join(dir, sub, "settings.json"), join(dir, sub, "settings.local.json"));
   const merged: Settings = {};
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
     const s = readJson<Settings>(file);
     if (!s || typeof s !== "object") continue;
     const { permissions, providers, mcpServers, ...rest } = s;
@@ -70,10 +73,16 @@ export function loadSettings(cwd: string): Settings {
         if (Array.isArray(permissions[key])) merged.permissions[key] = [...(merged.permissions[key] ?? []), ...permissions[key]];
     }
     if (providers) merged.providers = { ...merged.providers, ...providers };
-    if (mcpServers) merged.mcpServers = { ...merged.mcpServers, ...mcpServers };
+    if (mcpServers && index === 0) merged.mcpServers = { ...merged.mcpServers, ...mcpServers };
+    else if (mcpServers) merged.projectMcpServers = { ...merged.projectMcpServers, ...mcpServers };
   }
+  // .mcp.json: the file other coding agents use for the MCP servers of a project
+  const shared = readJson<{ mcpServers?: Record<string, McpServerConfig> }>(join(cwd, ".mcp.json"))?.mcpServers;
+  if (shared) merged.projectMcpServers = { ...shared, ...merged.projectMcpServers };
   return merged;
 }
+
+export const isTrusted = (settings: Settings, cwd: string): boolean => (settings.trustedFolders ?? []).some((dir) => cwd === dir || cwd.startsWith(`${dir}/`));
 
 export function updateUserSettings(patch: (settings: Settings) => void): void {
   const settings = readJson<Settings>(userSettingsPath()) ?? {};
