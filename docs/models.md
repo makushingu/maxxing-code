@@ -55,10 +55,9 @@ allows, since the conversation is summarized when it gets close to that size. Co
 
 ### Local models
 
-- **Context size.** Ollama serves a model with a context of its own, 4,096 tokens by default on most machines,
-  whatever the model allows, and silently cuts what does not fit: the agent then loses its instructions. Maxxing
-  Code reads the real size when you pick the model and warns when it is too small. Start Ollama with
-  `OLLAMA_CONTEXT_LENGTH=32768` (or more), then `/connect` again. For other servers, set the size they really use.
+- **Context size.** A local server often serves a model with a smaller context than the model allows and silently
+  cuts what does not fit: the agent then loses its instructions. `/connect` asks for the size once: give the one
+  the server really uses.
 - **Tool calls written as text.** Small models often write a tool call as JSON in their answer instead of making
   it. When the whole answer is such a call, Maxxing Code runs it as a call.
 - **Small contexts.** Under 16,384 tokens, tool descriptions are shortened to their first sentence.

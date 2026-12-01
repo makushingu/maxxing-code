@@ -25,6 +25,8 @@ Security and fixes.
 - Shift+Tab cycles default, accept-edits and plan: `bypass` takes `/mode bypass`.
 - ACP: `/undo` and `/compact` wait for the running turn; sessions and their MCP servers are closed when the client
   leaves.
+- Removed: reading the context size from an Ollama server. `/connect` asks for the context size of a custom
+  endpoint instead, whatever the server.
 
 ## 0.3.0
 

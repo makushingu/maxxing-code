@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { CombinedAutocompleteProvider, type Component, Container, Editor, Loader, type Markdown, ProcessTerminal, Text, type TUI, TuiMainScreen, matchesKey } from "@earendil-works/pi-tui";
 import { type StartOptions, createAgent, defaultModel, modelProblem, startSettings } from "../app.ts";
-import { configuredProviders, listModels, listProviders, modelInfo, ollamaContext, probeEndpoint, providerKey } from "../catalog/index.ts";
+import { configuredProviders, listModels, listProviders, modelInfo, probeEndpoint, providerKey } from "../catalog/index.ts";
 import type { Agent, UserInput } from "../core/agent.ts";
 import { estimateTokens, usableWindow } from "../core/compaction.ts";
 import { MODES, type PermissionMode, type Settings, VERSION, addProjectRule, home, isTrusted, readJson, saveKey, updateUserSettings, writeJson } from "../core/config.ts";
@@ -185,13 +185,7 @@ class App implements Host {
     const model = `${provider.id}/${picked}`;
     const mine = this.settings.providers?.[provider.id];
     let context = mine?.context;
-    if (mine?.baseURL) {
-      const ollama = await ollamaContext(mine.baseURL, picked);
-      if (ollama) {
-        context = ollama.served;
-        if (ollama.served < 16_000) this.say(`Ollama gives ${picked} a context of ${ollama.served} tokens${ollama.max ? ` (the model allows ${ollama.max})` : ""}: too small to work on code. Start Ollama with OLLAMA_CONTEXT_LENGTH=32768 (or more), then /connect again.`, theme.warning);
-      } else if (!context) context = Number.parseInt((await this.askText("Context size of this model, in tokens", "the server did not say (empty = 128000; a local model often has 8192 to 32768)")) ?? "", 10) || undefined;
-    }
+    if (mine?.baseURL && !context) context = Number.parseInt((await this.askText("Context size of this model, in tokens", "empty = 128000; a local model often has 8192 to 32768")) ?? "", 10) || undefined;
     updateUserSettings((s) => {
       const saved = s.providers?.[provider.id];
       if (!saved) return;
