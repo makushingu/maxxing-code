@@ -1,0 +1,1 @@
+Write `wc_top.py`: `python3 wc_top.py FILE N` prints the N most frequent words of FILE, one per line as `word count`, most frequent first, ties in alphabetical order. Words are sequences of letters, compared in lower case. Check it on sample.txt.

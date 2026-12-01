@@ -1,0 +1,1 @@
+In text.mjs, add and export a function `truncate(text, max)` that returns the text unchanged when it has at most `max` characters, otherwise the first `max - 1` characters followed by "…". Also make `slugify` remove every character that is not a letter, a digit or a dash.

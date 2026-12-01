@@ -1,0 +1,1 @@
+Bump the version of this project to 1.3.0 everywhere it appears, add a "lint" script that runs `eslint .`, and remove the left-pad dependency (leave "dependencies" as an empty object). Keep the JSON valid and 2-space indented.
