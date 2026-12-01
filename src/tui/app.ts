@@ -10,7 +10,7 @@ import type { Agent, UserInput } from "../core/agent.ts";
 import { estimateTokens, usableWindow } from "../core/compaction.ts";
 import { MODES, type PermissionMode, type Settings, VERSION, addProjectRule, isTrusted, saveKey, updateUserSettings } from "../core/config.ts";
 import type { AgentEvent } from "../core/events.ts";
-import { exportMarkdown } from "../core/export.ts";
+import { exportHtml, exportMarkdown } from "../core/export.ts";
 import { systemPrompt } from "../core/prompt.ts";
 import { Session, listSessions } from "../core/session.ts";
 import { INSTRUCTION_FILES, expandCommand, loadCommands } from "../core/workspace.ts";
@@ -44,7 +44,7 @@ const COMMANDS: [name: string, description: string][] = [
   ["skills", "Skills available here"],
   ["mcp", "MCP servers and their tools"],
   ["agents", "Sub-agent types available here"],
-  ["export", "Write the session as Markdown: /export [file]"],
+  ["export", "Write the session as Markdown or HTML: /export [file.md | file.html]"],
   ["theme", `Colors: ${THEMES.join(", ")}`],
   ["doctor", "Check the installation"],
   ["quit", "Leave (also Ctrl+D)"],
@@ -594,7 +594,7 @@ class App implements Host {
         return this.say(this.hub.status.length ? this.hub.status.map((s) => `  ${s.name}: ${s.state}${s.state === "connected" ? `, ${s.tools} tools` : ` (${s.error})`}`).join("\n") : 'No MCP server. Add one under "mcpServers" in ~/.maxxing-code/settings.json or in .mcp.json.', theme.text);
       case "export": {
         const file = resolve(this.options.cwd, args || `session-${agent.session.id}.md`);
-        writeFileSync(file, exportMarkdown(agent.session));
+        writeFileSync(file, file.endsWith(".html") ? await exportHtml(agent.session) : exportMarkdown(agent.session));
         return this.say(`Written to ${file}`);
       }
       case "theme": {

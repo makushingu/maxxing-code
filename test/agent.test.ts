@@ -161,3 +161,28 @@ test("cost and usage add up", async () => {
   expect(result.cost).toBe(0.25);
   expect(agent.session.totals()).toMatchObject({ cost: 0.25, usage: { input: 100, output: 50 } });
 });
+
+test("the summary is prepared in the background, then used when the limit is reached", async () => {
+  const { agent, provider, events } = makeAgent([say("a".repeat(130_000)), say("b".repeat(130_000)), say("PREPARED SUMMARY"), say("c".repeat(100_000)), say("end")]);
+  await agent.prompt({ text: "one" });
+  await agent.prompt({ text: "two" });
+  // third turn: past 60% of the window, a summary starts next to the model call (no compaction yet)
+  await agent.prompt({ text: "three" });
+  expect(events.some((e) => e.type === "compaction_start")).toBe(false);
+  expect(provider.requests).toHaveLength(4);
+  expect(provider.requests[2]!.tools).toHaveLength(0);
+  // fourth turn: past 85%, the prepared summary is applied without another call
+  await agent.prompt({ text: "four" });
+  expect(provider.requests).toHaveLength(5);
+  const sent = provider.requests[4]!.messages;
+  expect((sent[0]!.content[0] as any).text).toContain("PREPARED SUMMARY");
+  expect(JSON.stringify(sent)).not.toContain("aaaa"); // the first answer is now only in the summary
+  expect((sent.at(-1)!.content[0] as any).text).toBe("four");
+});
+
+test("the core stays small", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = join(import.meta.dir, "../src/core");
+  const lines = readdirSync(dir).reduce((sum, file) => sum + readFileSync(join(dir, file), "utf8").split("\n").length, 0);
+  expect(lines).toBeLessThan(3000);
+});

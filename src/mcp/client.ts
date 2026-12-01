@@ -4,7 +4,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { type McpServerConfig, VERSION } from "../core/config.ts";
+import { type McpServerConfig, type Settings, VERSION, isTrusted } from "../core/config.ts";
 import type { ImageBlock } from "../providers/types.ts";
 import type { Tool } from "../tools/types.ts";
 import { bound, errorText } from "../tools/util.ts";
@@ -65,4 +65,12 @@ export class McpHub {
     await Promise.all(this.clients.map((c) => c.close().catch(() => {})));
     this.clients = [];
   }
+}
+
+/** For runs without a person to ask: the user's servers, and the project's only when the folder is already trusted. */
+export async function connectConfigured(settings: Settings, cwd: string): Promise<McpHub> {
+  const hub = new McpHub();
+  const servers = { ...settings.mcpServers, ...(isTrusted(settings, cwd) ? settings.projectMcpServers : undefined) };
+  if (Object.keys(servers).length) await hub.connect(servers, cwd);
+  return hub;
 }

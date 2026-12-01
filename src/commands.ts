@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { catalog, configuredProviders, listModels, listProviders, modelInfo, providerKey, refreshCatalog } from "./catalog/index.ts";
 import { defaultModel, modelProblem } from "./app.ts";
 import { VERSION, getKey, home, loadKeys, loadSettings, saveKey } from "./core/config.ts";
-import { exportMarkdown } from "./core/export.ts";
+import { exportHtml, exportMarkdown } from "./core/export.ts";
 import { Session, findSession, listSessions } from "./core/session.ts";
 import { INSTRUCTION_FILES, loadInstructions, loadSkills } from "./core/workspace.ts";
 import { ripgrep } from "./tools/search.ts";
@@ -84,9 +84,10 @@ async function exportCommand(args: string[], context: Context): Promise<number> 
   const [id, file] = args;
   const found = id ? findSession(id, context.cwd) : listSessions(context.cwd)[0];
   if (!found) throw new Error("No such session.");
-  const markdown = exportMarkdown(Session.open(found.path));
-  if (file) writeFileSync(file, markdown), print(`Written to ${file}`);
-  else print(markdown);
+  const session = Session.open(found.path);
+  const document = file?.endsWith(".html") ? await exportHtml(session) : exportMarkdown(session);
+  if (file) writeFileSync(file, document), print(`Written to ${file}`);
+  else print(document);
   return 0;
 }
 

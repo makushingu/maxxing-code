@@ -1,6 +1,6 @@
 {
   "name": "maxxing-code",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "A terminal coding agent that works with any API key.",
   "license": "MIT",
   "type": "module",
@@ -23,6 +23,7 @@
     "@earendil-works/pi-tui": "^1.7.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "diff": "^9.0.0",
+    "marked": "^18.4.0",
     "node-html-markdown": "^2.0.0",
     "zod": "^4.6.7"
   },

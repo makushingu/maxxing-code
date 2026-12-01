@@ -27,7 +27,7 @@ Commands
   keys [list | set NAME | delete NAME]   API keys (stored in a private file)
   models [provider] [--refresh]          providers and models of the catalog
   sessions                               sessions of this folder
-  export <id> [file.md]                  a session as Markdown
+  export <id> [file.md | file.html]      a session as Markdown or HTML
   doctor                                 check the installation
   update                                 how to update
 `;
