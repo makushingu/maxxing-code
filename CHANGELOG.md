@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- `maxxing-code update` installs the latest release in place (checksum verified); `update check` only reports.
+  It runs only when asked.
+
 ## 0.1.2
 
 - The chosen model is kept: a `model` written by another tool in a `.claude/settings.json` (the one in the home

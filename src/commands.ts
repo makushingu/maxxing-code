@@ -7,6 +7,7 @@ import { exportHtml, exportMarkdown } from "./core/export.ts";
 import { Session, findSession, listSessions } from "./core/session.ts";
 import { INSTRUCTION_FILES, loadInstructions, loadSkills } from "./core/workspace.ts";
 import { ripgrep } from "./tools/search.ts";
+import { update as runUpdate } from "./update.ts";
 
 type Context = { cwd: string; refresh: boolean };
 const print = (text: string) => console.log(text);
@@ -111,9 +112,6 @@ async function doctor(_args: string[], context: Context): Promise<number> {
   return lines.some(([ok]) => ok === false) ? 1 : 0;
 }
 
-async function update(): Promise<number> {
-  print(`maxxing-code ${VERSION}. It never updates itself.\nTo update: run the install script again, or \`npm install -g maxxing-code@latest\` if it was installed with npm.`);
-  return 0;
-}
+const update = (args: string[]) => runUpdate(args, print);
 
 export const COMMANDS: Record<string, (args: string[], context: Context) => Promise<number>> = { keys, models, sessions, export: exportCommand, doctor, update };

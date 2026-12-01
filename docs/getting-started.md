@@ -10,8 +10,8 @@ The script downloads the binary for your system (Linux or macOS, x64 or arm64), 
 `~/.local/bin`. From source: `bun install && bun run build` gives
 `dist/maxxing-code`.
 
-`maxxing-code doctor` checks the installation. Maxxing Code never updates itself: run the install script again to
-update.
+`maxxing-code doctor` checks the installation. `maxxing-code update` installs the latest release (checksum verified)
+and `maxxing-code update check` only says whether there is one. Nothing checks for updates in the background.
 
 ## Give it a key
 
@@ -100,5 +100,5 @@ maxxing-code acp                    Agent Client Protocol on stdio (see ACP)
   -c, --continue                    -r, --resume <id>
   --allow <rule>  --deny <rule>     --cwd <dir>     --verbose
 
-maxxing-code keys | models [provider] [--refresh] | sessions | export <id> [file] | doctor | update
+maxxing-code keys | models [provider] [--refresh] | sessions | export <id> [file] | doctor | update [check]
 ```

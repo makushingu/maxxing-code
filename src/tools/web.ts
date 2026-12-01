@@ -1,9 +1,9 @@
 import { NodeHtmlMarkdown } from "node-html-markdown";
-import { getKey } from "../core/config.ts";
+import { REPO, getKey } from "../core/config.ts";
 import { type Tool, schema } from "./types.ts";
 import { bound, errorText } from "./util.ts";
 
-const USER_AGENT = "maxxing-code (+https://github.com/romainmaxxing/maxxing-code)";
+const USER_AGENT = `maxxing-code (+https://github.com/${REPO})`;
 
 export const webFetch: Tool<{ url: string }> = {
   name: "web_fetch",

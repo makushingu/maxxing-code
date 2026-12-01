@@ -29,7 +29,7 @@ Commands
   sessions                               sessions of this folder
   export <id> [file.md | file.html]      a session as Markdown or HTML
   doctor                                 check the installation
-  update                                 how to update
+  update [check]                         install the latest version (check: only say if there is one)
 `;
 
 /** What was piped in. With a prompt already given, an open but silent stdin is not waited for. */
