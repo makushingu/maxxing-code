@@ -1,5 +1,6 @@
 // The interactive terminal: a client of the core like the others. It turns
 // agent events into a transcript, and the editor's lines into prompts.
+import { homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
@@ -18,8 +19,8 @@ import { McpHub } from "../mcp/client.ts";
 import type { Effort, ImageBlock } from "../providers/types.ts";
 import type { Host, PermissionAnswer, PermissionRequest, Question } from "../tools/types.ts";
 import { errorText } from "../tools/util.ts";
-import { type Choice, ChoiceDialog, FilterDialog, Footer, TextDialog, ToolBlock, UserBlock, assistantBlock, note } from "./components.ts";
-import { LOGO, THEMES, setTheme, theme } from "./theme.ts";
+import { Banner, type Choice, ChoiceDialog, FilterDialog, Footer, TextDialog, ToolBlock, UserBlock, assistantBlock, note } from "./components.ts";
+import { THEMES, setTheme, theme } from "./theme.ts";
 
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 const EFFORTS: Effort[] = ["none", "low", "medium", "high", "max"];
@@ -93,7 +94,7 @@ class App implements Host {
 
   async run(): Promise<number> {
     const { tui } = this;
-    tui.addChild(new Text(`${LOGO.map((l) => theme.accent(l)).join("\n")}\n${theme.dim(`v${VERSION} · ${this.options.cwd}`)}`, 1, 1));
+    tui.addChild(new Banner(() => [`v${VERSION} · ${this.options.cwd.replace(homedir(), "~")}`]));
     tui.addChild(this.transcript);
     tui.addChild(this.bottom);
     this.bottom.addChild(this.editor);

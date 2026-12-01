@@ -27,6 +27,20 @@ else
   base="https://github.com/$REPO/releases/latest/download"
 fi
 
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "$(tput cols 2>/dev/null || echo 80)" -ge 62 ]; then
+  c() { printf '  \033[38;5;%sm%s\033[0m\n' "$1" "$2"; }
+  echo
+  c 27 '███╗   ███╗ █████╗ ██╗  ██╗██╗  ██╗██╗███╗   ██╗ ██████╗ '
+  c 33 '████╗ ████║██╔══██╗╚██╗██╔╝╚██╗██╔╝██║████╗  ██║██╔════╝ '
+  c 39 '██╔████╔██║███████║ ╚███╔╝  ╚███╔╝ ██║██╔██╗ ██║██║  ███╗'
+  c 45 '██║╚██╔╝██║██╔══██║ ██╔██╗  ██╔██╗ ██║██║╚██╗██║██║   ██║'
+  c 51 '██║ ╚═╝ ██║██║  ██║██╔╝ ██╗██╔╝ ██╗██║██║ ╚████║╚██████╔╝'
+  c 87 '╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝ ╚═════╝ '
+  printf '  \033[1;38;5;51mC O D E\033[0m  \033[2mA coding agent for your terminal, with any API key\033[0m\n\n'
+else
+  printf '\n  MAXXING CODE\n\n'
+fi
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 echo "Downloading $file..."

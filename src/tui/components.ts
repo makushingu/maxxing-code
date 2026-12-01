@@ -1,7 +1,7 @@
 // The pieces of the transcript and the dialogs shown in place of the editor.
 import { type Component, Container, Input, Markdown, SelectList, type SelectItem, Text, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Display } from "../tools/types.ts";
-import { theme } from "./theme.ts";
+import { banner, theme } from "./theme.ts";
 
 const SUMMARY: Record<string, (input: Record<string, unknown>) => string> = {
   read: (i) => `${i.file_path}${i.offset ? `:${i.offset}` : ""}`,
@@ -75,6 +75,15 @@ export class UserBlock implements Component {
 
 export const assistantBlock = (text: string) => new Markdown(text, 1, 0, theme.markdown);
 export const note = (text: string, color: (s: string) => string = theme.dim) => new Text(color(text), 1, 0);
+
+/** The start screen at the top of the transcript. */
+export class Banner implements Component {
+  constructor(private readonly details: () => string[]) {}
+  invalidate(): void {}
+  render(width: number): string[] {
+    return banner(width, this.details()).map((line) => truncateToWidth(line, width));
+  }
+}
 
 /** The line under the editor: model, mode, context, cost. */
 export class Footer implements Component {

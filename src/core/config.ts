@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Effort, Protocol } from "../providers/types.ts";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 export const home = () => process.env.MAXXING_CODE_HOME ?? join(homedir(), ".maxxing-code");
 export const PROJECT_DIRS = [".maxxing", ".claude"] as const; // native first, then the compatible one
 

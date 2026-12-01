@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Start screen: large shaded letters in the terminal interface and in the install script, with a compact form for
+  narrow terminals. `NO_COLOR` is respected.
+
 ## 0.1.0
 
 First version.
