@@ -81,7 +81,3 @@ test("sessions branch without rewriting the file", () => {
   reopened.moveTo([...reopened.entries.values()][2]!.id);
   expect(reopened.context().messages).toHaveLength(3);
 });
-
-test("the version is the same everywhere", async () => {
-  expect((await Bun.file(join(import.meta.dir, "../package.json")).json()).version).toBe(VERSION);
-});

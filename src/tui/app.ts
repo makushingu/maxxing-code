@@ -6,12 +6,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { CombinedAutocompleteProvider, type Component, Container, Editor, Loader, type Markdown, ProcessTerminal, Text, type TUI, TuiMainScreen, matchesKey } from "@earendil-works/pi-tui";
 import { type StartOptions, createAgent, defaultModel, modelProblem, startSettings } from "../app.ts";
-import { configuredProviders, listModels, listProviders, modelInfo, probeEndpoint, providerKey } from "../catalog/index.ts";
+import { configuredProviders, listModels, listProviders, modelInfo, ollamaContext, probeEndpoint, providerKey } from "../catalog/index.ts";
 import type { Agent, UserInput } from "../core/agent.ts";
 import { estimateTokens, usableWindow } from "../core/compaction.ts";
 import { MODES, type PermissionMode, type Settings, VERSION, addProjectRule, home, isTrusted, readJson, saveKey, updateUserSettings, writeJson } from "../core/config.ts";
 import type { AgentEvent } from "../core/events.ts";
-import { exportHtml, exportMarkdown } from "../core/export.ts";
+import { exportMarkdown } from "../core/export.ts";
 import { systemPrompt } from "../core/prompt.ts";
 import { Session, listSessions } from "../core/session.ts";
 import { INSTRUCTION_FILES, expandCommand, loadCommands } from "../core/workspace.ts";
@@ -25,33 +25,6 @@ import { THEMES, setTheme, theme } from "./theme.ts";
 
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 const EFFORTS: Effort[] = ["none", "low", "medium", "high", "max"];
-
-const COMMANDS: [name: string, description: string][] = [
-  ["help", "Commands and keys"],
-  ["model", "Choose the model"],
-  ["effort", "Reasoning effort: none, low, medium, high, max"],
-  ["mode", "Permission mode: default, accept-edits, plan, bypass"],
-  ["permissions", "Show the rules, or add one: /permissions allow Bash(npm test:*)"],
-  ["connect", "Add a provider or your own API address (a local model, a gateway), then pick a model"],
-  ["keys", "API keys: /keys, /keys set NAME"],
-  ["new", "Start a new session"],
-  ["clear", "Start a new session (same as /new)"],
-  ["resume", "Resume an earlier session"],
-  ["fork", "Go back to an earlier message and continue from there"],
-  ["undo", "Undo the file changes of the last turn"],
-  ["compact", "Summarize the conversation to free context"],
-  ["context", "What fills the context window"],
-  ["cost", "Tokens and cost of this session"],
-  ["init", "Analyze the project and write MAXXING.md"],
-  ["memory", "Instruction files loaded for this folder"],
-  ["skills", "Skills available here"],
-  ["mcp", "MCP servers and their tools"],
-  ["agents", "Sub-agent types available here"],
-  ["export", "Write the session as Markdown or HTML: /export [file.md | file.html]"],
-  ["theme", `Colors: ${THEMES.join(", ")}`],
-  ["doctor", "Check the installation"],
-  ["quit", "Leave (also Ctrl+D)"],
-];
 
 const HELP = `Keys
   Enter            send · while it works: add a message it reads before its next step
@@ -135,7 +108,7 @@ class App implements Host {
 
   private startAgent(options: StartOptions, session?: Session): void {
     this.agent = createAgent(options, this, { settings: this.settings, session, extraTools: this.hub.tools, onEvent: (event) => this.onEvent(event) });
-    const commands = [...COMMANDS.map(([name, description]) => ({ name, description })), ...loadCommands(this.options.cwd).map((c) => ({ name: c.name, description: c.description || "custom command" }))];
+    const commands = [...Object.entries(this.commands).map(([name, [description]]) => ({ name, description })), ...loadCommands(this.options.cwd).map((c) => ({ name: c.name, description: c.description || "custom command" }))];
     this.editor.setAutocompleteProvider(new CombinedAutocompleteProvider(commands, this.options.cwd, Bun.which("fd") ?? Bun.which("fdfind")));
   }
 
@@ -165,11 +138,11 @@ class App implements Host {
   private async setup(): Promise<boolean> {
     this.say("Welcome. Maxxing Code needs a model: pick a provider (or your own API address), give its key, choose a model.", theme.text);
     const model = await this.connect();
-    if (model) this.options.model = model;
+    if (model) this.setModel(model);
     return !!model;
   }
 
-  /** Picks a provider or an address of your own, stores its key, picks a model. Returns the model, saved as the default. */
+  /** Picks a provider or an address of your own, stores its key, picks a model. Returns the model. */
   private async connect(): Promise<string | undefined> {
     const top = ["anthropic", "openai", "google", "openrouter", "deepseek", "mistral", "groq", "xai"];
     const providers = listProviders(this.settings).sort((a, b) => Number(!!b.custom) - Number(!!a.custom) || (top.indexOf(a.id) + 1 || 99) - (top.indexOf(b.id) + 1 || 99) || a.name.localeCompare(b.name));
@@ -189,18 +162,35 @@ class App implements Host {
       if (!key) return undefined;
       saveKey(provider.env[0], key);
     }
+    if (provider.custom && provider.baseURL && id !== CUSTOM) {
+      // an endpoint saved earlier: ask it again, models may have been added since
+      const fresh = await probeEndpoint(provider.baseURL, providerKey(provider));
+      if (fresh) updateUserSettings((s) => void (s.providers?.[provider.id] && (s.providers[provider.id]!.models = fresh.models)));
+      Object.assign(this.settings, startSettings(this.options));
+    }
     const models = listModels(provider.id);
     const picked = models.length
       ? await this.filter(`Model of ${provider.name}`, models.map((m) => ({ value: m, label: m, description: describeModel(`${provider.id}/${m}`) })))
       : await this.askText(`Model of ${provider.name}`, "the server did not list its models: type the name of one");
     if (!picked) return undefined;
     const model = `${provider.id}/${picked}`;
+    const mine = this.settings.providers?.[provider.id];
+    let context = mine?.context;
+    if (mine?.baseURL) {
+      const ollama = await ollamaContext(mine.baseURL, picked);
+      if (ollama) {
+        context = ollama.served;
+        if (ollama.served < 16_000) this.say(`Ollama gives ${picked} a context of ${ollama.served} tokens${ollama.max ? ` (the model allows ${ollama.max})` : ""}: too small to work on code. Start Ollama with OLLAMA_CONTEXT_LENGTH=32768 (or more), then /connect again.`, theme.warning);
+      } else if (!context) context = Number.parseInt((await this.askText("Context size of this model, in tokens", "the server did not say (empty = 128000; a local model often has 8192 to 32768)")) ?? "", 10) || undefined;
+    }
     updateUserSettings((s) => {
-      s.model = model;
-      const mine = s.providers?.[provider.id];
-      if (mine && !mine.models?.includes(picked)) mine.models = [...(mine.models ?? []), picked];
+      const saved = s.providers?.[provider.id];
+      if (!saved) return;
+      saved.context = context;
+      if (!saved.models?.includes(picked)) saved.models = [...(saved.models ?? []), picked];
     });
     Object.assign(this.settings, startSettings(this.options)); // same object: the agent reads it too
+    listProviders(this.settings); // model lookups learn the new endpoint and its context size
     return model;
   }
 
@@ -223,11 +213,10 @@ class App implements Host {
     let id = local ? "local" : (host.split(".").at(-2) ?? host).replace(/[^a-z0-9]/gi, "").toLowerCase() || "custom";
     const taken = listProviders(this.settings).find((p) => p.id === id);
     if (taken && taken.baseURL !== baseURL) id = `${id}-${new URL(baseURL).port || "api"}`;
-    const size = found?.context ?? Number.parseInt((await this.askText("Context size of its models, in tokens", "the server did not say: 128000 is a common value, a local model often has 8192 to 32768 (empty = 128000)")) ?? "", 10);
     const apiKeyEnv = key ? `${id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY` : undefined;
     if (apiKeyEnv) saveKey(apiKeyEnv, key);
     updateUserSettings((s) => {
-      s.providers = { ...s.providers, [id]: { protocol: kind as Protocol, baseURL, apiKeyEnv, name: local ? "Local model" : host, models: found?.models, context: size > 0 ? size : undefined } };
+      s.providers = { ...s.providers, [id]: { protocol: kind as Protocol, baseURL, apiKeyEnv, name: local ? "Local model" : host, models: found?.models, context: found?.context } };
     });
     this.say(found ? `${baseURL} answers: ${found.models.length} model(s).` : `${baseURL} did not list its models (it may still work): saved as "${id}".`, found ? theme.success : theme.warning);
     return id;
@@ -304,9 +293,6 @@ class App implements Host {
         this.streamed = "";
         break;
       case "assistant_message":
-        // a model that cannot call tools writes the call as text instead: say so rather than leave the user guessing
-        if (!event.message.content.some((b) => b.type === "tool_call") && /^\s*(```\w*\s*)?\{\s*"name"\s*:\s*"[^"]+"\s*,\s*"(arguments|parameters)"/.test(this.streamed))
-          this.say("This model wrote a tool call as plain text instead of making it: it does not handle tools well. Pick another model with /model.", theme.warning);
         this.streaming = undefined;
         this.streamed = "";
         break;
@@ -433,7 +419,7 @@ class App implements Host {
       if (text.startsWith("/")) {
         const [, name = "", args = ""] = /^\/([\w:-]*)\s*([\s\S]*)$/.exec(text) ?? [];
         const custom = loadCommands(this.options.cwd).find((c) => c.name === name);
-        if (COMMANDS.some(([n]) => n === name) || name === "exit") return await this.command(name, args.trim());
+        if (name in this.commands || name === "exit" || name === "clear") return await this.command(name, args.trim());
         if (!custom) return this.say(`Unknown command /${name}. /help lists them.`, theme.warning);
         return await this.turn(expandCommand(custom, args.trim()), text);
       }
@@ -543,160 +529,148 @@ class App implements Host {
 
   // --- slash commands -----------------------------------------------------
 
+  /** The commands, in the order /help shows them: description, what it does, and whether it must wait for the work in progress. */
+  private readonly commands: Record<string, [description: string, run: (args: string) => unknown, waits?: boolean]> = {
+    help: ["Commands and keys", () => this.say(`${HELP}\n\nCommands\n${Object.entries(this.commands).map(([n, [d]]) => `  /${n.padEnd(13)}${d}`).join("\n")}`, theme.text)],
+    model: ["Choose the model", async (args) => {
+      const ready = configuredProviders(this.settings);
+      const model = args || (await this.filter("Model", ready.flatMap((p) => listModels(p.id).map((m) => ({ value: `${p.id}/${m}`, label: `${p.id}/${m}`, description: describeModel(`${p.id}/${m}`) })))));
+      if (!model) return;
+      const problem = modelProblem(this.settings, model);
+      if (problem) return this.say(problem, theme.warning);
+      this.setModel(model);
+    }],
+    connect: ["Add a provider or your own API address (a local model, a gateway), then pick a model", async () => {
+      const model = await this.connect();
+      if (model) this.setModel(model);
+    }, true],
+    effort: ["Reasoning effort: none, low, medium, high, max", async (args) => {
+      const effort = (args || (await this.choose("Reasoning effort", undefined, EFFORTS.map((e) => ({ value: e, label: e }))))) as Effort | undefined;
+      if (!effort || !EFFORTS.includes(effort)) return;
+      this.agent.effort = effort;
+      updateUserSettings((s) => (s.effort = effort));
+      this.say(`Effort: ${effort}${modelInfo(this.agent.model).reasoning ? "" : " (this model has no reasoning setting)"}`);
+    }],
+    mode: ["Permission mode: default, accept-edits, plan, bypass", async (args) => {
+      const mode = (args || (await this.choose("Permission mode", undefined, MODES.map((m) => ({ value: m, label: m }))))) as PermissionMode | undefined;
+      if (mode && MODES.includes(mode)) this.agent.setMode(mode);
+    }],
+    permissions: ["Show the rules, or add one: /permissions allow Bash(npm test:*)", (args) => {
+      const [kind, ...rule] = args.split(/\s+/);
+      if ((kind === "allow" || kind === "deny") && rule.length) {
+        addProjectRule(this.options.cwd, kind, rule.join(" "));
+        if (kind === "allow") this.agent.permissions.allowForSession(rule.join(" "));
+        return this.say(`Rule added to .maxxing/settings.local.json: ${kind} ${rule.join(" ")}${kind === "deny" ? " (applies from the next session)" : ""}`);
+      }
+      const p = this.settings.permissions ?? {};
+      this.say(`Mode: ${this.agent.mode}\nAllow: ${p.allow?.join(", ") || "none"}\nAsk:   ${p.ask?.join(", ") || "none"}\nDeny:  ${p.deny?.join(", ") || "none"}\n\nAdd one: /permissions allow Bash(npm test:*)   ·   /permissions deny Read(.env)`, theme.text);
+    }],
+    keys: ["API keys: /keys, /keys set NAME", async (args) => {
+      const [action, keyName] = args.split(/\s+/);
+      if (action !== "set" || !keyName) return this.shared("keys");
+      const value = await this.askText(`Value of ${keyName}`, "paste the key");
+      if (value) saveKey(keyName, value), this.say(`Saved ${keyName}.`);
+    }],
+    new: ["Start a new session (also /clear)", () => {
+      this.reset();
+      this.startAgent({ ...this.options, continue: false, resume: undefined, model: this.agent.model, mode: this.agent.mode });
+      this.say("New session.");
+    }, true],
+    resume: ["Resume an earlier session", async (args) => {
+      const list = listSessions(this.options.cwd).filter((s) => s.id !== this.agent.session.id);
+      if (!list.length) return this.say("No other session in this folder.");
+      const id = args || (await this.filter("Resume a session", list.map((s) => ({ value: s.id, label: s.title, description: `${new Date(s.updatedAt).toISOString().slice(0, 16).replace("T", " ")} · ${s.messages} messages` }))));
+      const found = list.find((s) => s.id === id || s.id.includes(id ?? "\0"));
+      if (!found) return;
+      this.reset();
+      this.startAgent({ ...this.options, model: undefined }, Session.open(found.path));
+      this.replay();
+    }, true],
+    fork: ["Go back to an earlier message and continue from there", async () => {
+      const turns = this.agent.session.branch().filter((e) => e.type === "message" && e.message.role === "user");
+      if (!turns.length) return this.say("Nothing to go back to yet.");
+      const textOf = (e: (typeof turns)[number]) => (e.type === "message" ? (e.message.content.find((b) => b.type === "text") as { text: string } | undefined)?.text : undefined) ?? "";
+      const id = await this.filter("Continue from before which message?", turns.map((e) => ({ value: e.id, label: textOf(e).replace(/\s+/g, " ").slice(0, 90) })).reverse());
+      const entry = turns.find((e) => e.id === id);
+      if (!entry) return;
+      this.agent.session.moveTo(entry.parentId);
+      this.reset();
+      this.replay();
+      this.editor.setText(textOf(entry));
+      this.say("Back before that message (files are unchanged; the other branch stays in the session file). Edit and send.");
+    }, true],
+    undo: ["Undo the file changes of the last turn", () => {
+      const restored = this.agent.undo();
+      if (!restored) return this.say("No file change to undo.");
+      this.reset();
+      this.replay();
+      this.say(`Undone. Restored: ${restored.join(", ")}`);
+    }, true],
+    compact: ["Summarize the conversation to free context", async (args) => {
+      this.setBusy(true);
+      await this.agent.compact(undefined, args || undefined, true).finally(() => this.setBusy(false));
+    }, true],
+    context: ["What fills the context window", () => {
+      const { agent } = this;
+      const info = modelInfo(agent.model);
+      const window = usableWindow(info.context, info.maxOutput);
+      const system = Math.ceil(systemPrompt({ cwd: agent.cwd, model: agent.model, mode: agent.mode, instructions: agent.instructions }).length / 3.5);
+      const tools = Math.ceil(JSON.stringify(agent.tools.map((t) => [t.name, t.description, t.inputSchema])).length / 3.5);
+      const k = (n: number) => `${(n / 1000).toFixed(1)}k`.padStart(8);
+      this.say(`Context of ${agent.model}: ${k(info.context).trim()} tokens (${k(window).trim()} usable)\n  system prompt and instruction files ${k(system)}\n  tools (${agent.tools.length}) ${" ".repeat(24)}${k(tools)}\n  conversation ${" ".repeat(23)}${k(estimateTokens(agent.session.context().messages))}\n  last call measured by the provider  ${k(agent.contextTokens)}  (${Math.round((agent.contextTokens / window) * 100)}%)`, theme.text);
+    }],
+    cost: ["Tokens and cost of this session", () => {
+      const { cost, usage } = this.agent.session.totals();
+      this.say(`Session ${this.agent.session.id}\n  input ${usage.input} · cached ${usage.cacheRead} · cache writes ${usage.cacheWrite} · output ${usage.output} tokens\n  cost $${cost.toFixed(4)}${modelInfo(this.agent.model).known ? "" : " (model not in the catalog: price unknown)"}`, theme.text);
+    }],
+    init: [`Analyze the project and write ${INSTRUCTION_FILES[0]}`, (args) => this.turn(`Analyze this project and write a ${INSTRUCTION_FILES[0]} file at its root: what the project is, how it is organized, the commands to build, test and lint it, the conventions the code follows, and anything a new contributor must know. Keep it short and factual (under 60 lines), from what you actually read. If a ${INSTRUCTION_FILES[0]}, CLAUDE.md or AGENTS.md already exists, improve ${INSTRUCTION_FILES[0]} from it instead of starting over.${args ? `\n\n${args}` : ""}`, "/init").then(() => this.agent.reload())],
+    memory: ["Instruction files loaded for this folder", () => this.say(this.agent.instructions.length ? `Instruction files loaded:\n${this.agent.instructions.map((f) => `  ${f.path}${f.importedBy ? theme.dim(` (imported by ${f.importedBy})`) : ""}`).join("\n")}` : `No instruction file found (${INSTRUCTION_FILES.join(", ")}). /init writes one.`, theme.text)],
+    skills: ["Skills available here", () => this.say(this.agent.skills.length ? this.agent.skills.map((s) => `  ${s.name}: ${s.description.slice(0, 100)}`).join("\n") : "No skill here. Put one in .maxxing/skills/<name>/SKILL.md.", theme.text)],
+    agents: ["Sub-agent types available here", () => this.say(this.agent.agentTypes.length ? this.agent.agentTypes.map((a) => `  ${a.name}: ${a.description.slice(0, 100)}`).join("\n") : "No agent type here. Put one in .maxxing/agents/<name>.md.", theme.text)],
+    mcp: ["MCP servers and their tools", () => this.say(this.hub.status.length ? this.hub.status.map((s) => `  ${s.name}: ${s.state}${s.state === "connected" ? `, ${s.tools} tools` : ` (${s.error})`}`).join("\n") : "No MCP server. Add one from a shell: maxxing-code mcp add NAME URL (or: add NAME -- COMMAND ARGS…), then start again.", theme.text)],
+    export: ["Write the session as Markdown: /export [file.md]", (args) => {
+      const file = resolve(this.options.cwd, args || `session-${this.agent.session.id}.md`);
+      writeFileSync(file, exportMarkdown(this.agent.session));
+      this.say(`Written to ${file}`);
+    }],
+    theme: [`Colors: ${THEMES.join(", ")}`, async (args) => {
+      const name = args || (await this.choose("Theme", undefined, THEMES.map((t) => ({ value: t, label: t }))));
+      if (!name || !THEMES.includes(name)) return;
+      setTheme(name);
+      updateUserSettings((s) => (s.theme = name));
+      this.say(`Theme: ${name}. It applies fully at the next start.`);
+    }],
+    doctor: ["Check the installation", () => this.shared("doctor")],
+    quit: ["Leave (also Ctrl+D)", () => this.exit(0)],
+  };
+
   private async command(name: string, args: string): Promise<void> {
-    const { agent } = this;
-    const idle = () => (agent.busy ? (this.say("Wait for the current work to finish (or Esc) before this command.", theme.warning), false) : true);
-    switch (name) {
-      case "help":
-        return this.say(`${HELP}\n\nCommands\n${COMMANDS.map(([n, d]) => `  /${n.padEnd(13)}${d}`).join("\n")}`, theme.text);
-      case "quit":
-      case "exit":
-        return this.exit(0);
-      case "model": {
-        const ready = configuredProviders(this.settings);
-        const model = args || (await this.filter("Model", ready.flatMap((p) => listModels(p.id).map((m) => ({ value: `${p.id}/${m}`, label: `${p.id}/${m}`, description: describeModel(`${p.id}/${m}`) })))));
-        if (!model) return;
-        const problem = modelProblem(this.settings, model);
-        if (problem) return this.say(problem, theme.warning);
-        agent.model = model;
-        this.options.model = model; // the next /new keeps it
-        agent.session.append({ type: "meta", key: "model", value: model });
-        updateUserSettings((s) => (s.model = model));
-        return this.say(`Model: ${model}${modelInfo(model).known ? "" : " (not in the catalog: context size and prices unknown)"}`);
-      }
-      case "effort": {
-        const effort = (args || (await this.choose("Reasoning effort", undefined, EFFORTS.map((e) => ({ value: e, label: e }))))) as Effort | undefined;
-        if (!effort || !EFFORTS.includes(effort)) return;
-        agent.effort = effort;
-        updateUserSettings((s) => (s.effort = effort));
-        return this.say(`Effort: ${effort}${modelInfo(agent.model).reasoning ? "" : " (this model has no reasoning setting)"}`);
-      }
-      case "mode": {
-        const mode = (args || (await this.choose("Permission mode", undefined, MODES.map((m) => ({ value: m, label: m }))))) as PermissionMode | undefined;
-        if (mode && MODES.includes(mode)) agent.setMode(mode);
-        return;
-      }
-      case "permissions": {
-        const [kind, ...rule] = args.split(/\s+/);
-        if ((kind === "allow" || kind === "deny") && rule.length) {
-          addProjectRule(this.options.cwd, kind, rule.join(" "));
-          if (kind === "allow") agent.permissions.allowForSession(rule.join(" "));
-          return this.say(`Rule added to .maxxing/settings.local.json: ${kind} ${rule.join(" ")}${kind === "deny" ? " (applies from the next session)" : ""}`);
-        }
-        const p = this.settings.permissions ?? {};
-        return this.say(`Mode: ${agent.mode}\nAllow: ${p.allow?.join(", ") || "none"}\nAsk:   ${p.ask?.join(", ") || "none"}\nDeny:  ${p.deny?.join(", ") || "none"}\n\nAdd one: /permissions allow Bash(npm test:*)   ·   /permissions deny Read(.env)`, theme.text);
-      }
-      case "connect": {
-        if (!idle()) return;
-        const model = await this.connect();
-        if (!model) return;
-        agent.model = model;
-        this.options.model = model;
-        agent.session.append({ type: "meta", key: "model", value: model });
-        this.refresh();
-        return this.say(`Model: ${model}`);
-      }
-      case "keys": {
-        const [action, keyName] = args.split(/\s+/);
-        if (action === "set" && keyName) {
-          const value = await this.askText(`Value of ${keyName}`, "paste the key");
-          if (value) saveKey(keyName, value), this.say(`Saved ${keyName}.`);
-          return;
-        }
-        return this.say(`Providers with a key: ${configuredProviders(this.settings).map((p) => p.id).join(", ") || "none"}\nAdd one: /keys set OPENROUTER_API_KEY (or set the variable in your shell)`, theme.text);
-      }
-      case "new":
-      case "clear":
-        if (!idle()) return;
-        this.transcript.clear();
-        this.blocks.clear();
-        this.startAgent({ ...this.options, continue: false, resume: undefined, model: agent.model, mode: agent.mode });
-        this.say("New session.");
-        return this.refresh();
-      case "resume": {
-        if (!idle()) return;
-        const list = listSessions(this.options.cwd).filter((s) => s.id !== agent.session.id);
-        if (!list.length) return this.say("No other session in this folder.");
-        const id = args || (await this.filter("Resume a session", list.map((s) => ({ value: s.id, label: s.title, description: `${new Date(s.updatedAt).toISOString().slice(0, 16).replace("T", " ")} · ${s.messages} messages` }))));
-        const found = list.find((s) => s.id === id || s.id.includes(id ?? "\0"));
-        if (!found) return;
-        this.transcript.clear();
-        this.blocks.clear();
-        this.startAgent({ ...this.options, model: undefined }, Session.open(found.path));
-        this.replay();
-        return this.refresh();
-      }
-      case "fork": {
-        if (!idle()) return;
-        const turns = agent.session.branch().filter((e) => e.type === "message" && e.message.role === "user");
-        if (!turns.length) return this.say("Nothing to go back to yet.");
-        const id = await this.filter("Continue from before which message?", turns.map((e) => ({ value: e.id, label: e.type === "message" ? (e.message.content.find((b) => b.type === "text") as { text: string } | undefined)?.text.replace(/\s+/g, " ").slice(0, 90) ?? "" : "" })).reverse());
-        const entry = turns.find((e) => e.id === id);
-        if (!entry || entry.type !== "message") return;
-        agent.session.moveTo(entry.parentId);
-        this.transcript.clear();
-        this.blocks.clear();
-        this.replay();
-        this.editor.setText((entry.message.content.find((b) => b.type === "text") as { text: string } | undefined)?.text ?? "");
-        return this.say("Back before that message (files are unchanged; the other branch stays in the session file). Edit and send.");
-      }
-      case "undo": {
-        if (!idle()) return;
-        const restored = agent.undo();
-        if (!restored) return this.say("No file change to undo.");
-        this.transcript.clear();
-        this.blocks.clear();
-        this.replay();
-        return this.say(`Undone. Restored: ${restored.join(", ")}`);
-      }
-      case "compact":
-        if (!idle()) return;
-        this.setBusy(true);
-        await agent.compact(undefined, args || undefined, true).finally(() => this.setBusy(false));
-        return this.refresh();
-      case "context": {
-        const info = modelInfo(agent.model);
-        const window = usableWindow(info.context, info.maxOutput);
-        const system = Math.ceil(systemPrompt({ cwd: agent.cwd, model: agent.model, mode: agent.mode, instructions: agent.instructions }).length / 3.5);
-        const tools = Math.ceil(JSON.stringify(agent.tools.map((t) => [t.name, t.description, t.inputSchema])).length / 3.5);
-        const messages = estimateTokens(agent.session.context().messages);
-        const k = (n: number) => `${(n / 1000).toFixed(1)}k`.padStart(8);
-        return this.say(`Context of ${agent.model}: ${k(info.context).trim()} tokens (${k(window).trim()} usable)\n  system prompt and instruction files ${k(system)}\n  tools (${agent.tools.length}) ${" ".repeat(24)}${k(tools)}\n  conversation ${" ".repeat(23)}${k(messages)}\n  last call measured by the provider  ${k(agent.contextTokens)}  (${Math.round((agent.contextTokens / window) * 100)}%)`, theme.text);
-      }
-      case "cost": {
-        const { cost, usage } = agent.session.totals();
-        return this.say(`Session ${agent.session.id}\n  input ${usage.input} · cached ${usage.cacheRead} · cache writes ${usage.cacheWrite} · output ${usage.output} tokens\n  cost $${cost.toFixed(4)}${modelInfo(agent.model).known ? "" : " (model not in the catalog: price unknown)"}`, theme.text);
-      }
-      case "init":
-        return this.turn(`Analyze this project and write a ${INSTRUCTION_FILES[0]} file at its root: what the project is, how it is organized, the commands to build, test and lint it, the conventions the code follows, and anything a new contributor must know. Keep it short and factual (under 60 lines), from what you actually read. If a ${INSTRUCTION_FILES[0]}, CLAUDE.md or AGENTS.md already exists, improve ${INSTRUCTION_FILES[0]} from it instead of starting over.${args ? `\n\n${args}` : ""}`, "/init").then(() => agent.reload());
-      case "memory":
-        return this.say(agent.instructions.length ? `Instruction files loaded:\n${agent.instructions.map((f) => `  ${f.path}${f.importedBy ? theme.dim(` (imported by ${f.importedBy})`) : ""}`).join("\n")}` : `No instruction file found (${INSTRUCTION_FILES.join(", ")}). /init writes one.`, theme.text);
-      case "skills":
-        return this.say(agent.skills.length ? agent.skills.map((s) => `  ${s.name}: ${s.description.slice(0, 100)}`).join("\n") : "No skill here. Put one in .maxxing/skills/<name>/SKILL.md.", theme.text);
-      case "agents":
-        return this.say(agent.agentTypes.length ? agent.agentTypes.map((a) => `  ${a.name}: ${a.description.slice(0, 100)}`).join("\n") : "No agent type here. Put one in .maxxing/agents/<name>.md.", theme.text);
-      case "mcp":
-        return this.say(this.hub.status.length ? this.hub.status.map((s) => `  ${s.name}: ${s.state}${s.state === "connected" ? `, ${s.tools} tools` : ` (${s.error})`}`).join("\n") : "No MCP server. Add one from a shell: maxxing-code mcp add NAME URL (or: add NAME -- COMMAND ARGS…), then start again.", theme.text);
-      case "export": {
-        const file = resolve(this.options.cwd, args || `session-${agent.session.id}.md`);
-        writeFileSync(file, file.endsWith(".html") ? await exportHtml(agent.session) : exportMarkdown(agent.session));
-        return this.say(`Written to ${file}`);
-      }
-      case "theme": {
-        const name = args || (await this.choose("Theme", undefined, THEMES.map((t) => ({ value: t, label: t }))));
-        if (!name || !THEMES.includes(name)) return;
-        setTheme(name);
-        updateUserSettings((s) => (s.theme = name));
-        return this.say(`Theme: ${name}. It applies fully at the next start.`);
-      }
-      case "doctor": {
-        const lines: string[] = [];
-        const original = console.log;
-        console.log = (line: string) => void lines.push(line);
-        await (await import("../commands.ts")).COMMANDS.doctor!([], { cwd: this.options.cwd, refresh: false }).finally(() => (console.log = original));
-        return this.say(lines.join("\n"), theme.text);
-      }
-    }
+    const [, run, waits] = this.commands[{ clear: "new", exit: "quit" }[name] ?? name]!;
+    if (waits && this.agent.busy) return this.say("Wait for the current work to finish (or Esc) before this command.", theme.warning);
+    await run(args);
+    this.refresh();
+  }
+
+  /** A command that is the same in a shell (maxxing-code keys, doctor…): its lines are shown here. */
+  private async shared(name: string, args: string[] = []): Promise<void> {
+    const lines: string[] = [];
+    await (await import("../commands.ts")).COMMANDS[name]!(args, { cwd: this.options.cwd, refresh: false, print: (line) => void lines.push(line) });
+    this.say(lines.join("\n"), theme.text);
+  }
+
+  /** The one place where the model changes: this session, the next ones, and the saved default. */
+  private setModel(model: string): void {
+    this.options.model = model;
+    updateUserSettings((s) => (s.model = model));
+    if (!this.agent) return;
+    this.agent.model = model;
+    this.agent.session.append({ type: "meta", key: "model", value: model });
+    this.say(`Model: ${model}${modelInfo(model).known ? "" : " (not in the catalog: context size and prices unknown)"}`);
+  }
+
+  private reset(): void {
+    this.transcript.clear();
+    this.blocks.clear();
   }
 }
 

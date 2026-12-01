@@ -17,7 +17,8 @@ src/
     prompt.ts         the system prompt
     checkpoints.ts    file contents before a turn, for undo
     config.ts         paths, settings, keys
-    export.ts         Markdown and HTML
+    export.ts         a session as Markdown
+    repair.ts         tool calls a model wrote as text, read back as calls
   providers/        types.ts is OUR provider interface; aisdk.ts adapts the AI SDK provider packages to it
   catalog/          models.dev, reduced and embedded
   tools/            one file per family; types.ts is the tool contract
@@ -94,7 +95,10 @@ prompt or a tool.
 
 ## Releasing
 
-`bun run build:all` produces the four binaries, `dist/checksums.txt` and the npm packages under `dist/npm/`. A
-release is a tag `vX.Y.Z` with the binaries and the checksums attached (the install script reads them from there),
-then `npm publish` of each platform package and of `maxxing-code` (not published yet). Bump `version` in `package.json` and `VERSION`
-in `src/core/config.ts` together (a test checks they match) and add a section to `CHANGELOG.md`.
+`bun run build:all` produces the four binaries, each also compressed (`.gz`), `dist/checksums.txt` and the npm
+packages under `dist/npm/`. A release is a tag `vX.Y.Z` with the compressed binaries and the checksums attached
+(the install script and `maxxing-code update` read them from there; the checksums are those of the binaries once
+unpacked),
+then `npm publish` of each platform package and of `maxxing-code` (not published yet). The version and the
+repository address are written once, in `package.json` (the install script and the docs name the repository too):
+bump `version` there and add a section to `CHANGELOG.md`.

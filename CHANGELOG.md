@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- Local models: the real context size is read from Ollama, with a warning when it is too small (its default of
+  4,096 tokens cuts the instructions); a tool call written as text is run as a call; small contexts get shorter
+  tool descriptions; `/connect` on a saved endpoint reads its models again.
+- A model that repeats the same tool call gets a note at the third time and is stopped at the tenth.
+- Claude models through OpenRouter use prompt caching.
+- Releases carry compressed binaries: the install script and `maxxing-code update` download half as much.
+- Removed: the HTML export of sessions (Markdown stays) and the two-row logo of narrow terminals.
+- Inside: one table for the terminal commands, one place where the model changes, `keys` and `doctor` shared
+  between the terminal and the shell, version and repository address written once.
+
 ## 0.2.1
 
 - System prompt: says what Maxxing Code is and where its source and documentation are, and has a short section on

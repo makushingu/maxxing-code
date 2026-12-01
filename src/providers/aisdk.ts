@@ -147,6 +147,8 @@ export function createProvider(config: ProviderConfig): Provider {
       maxOutputTokens: request.maxOutputTokens,
       abortSignal: request.signal,
       reasoning: request.effort ? REASONING[request.effort] : undefined,
+      // OpenRouter caches most models by itself; Claude models need to be asked, with one field for the whole request
+      providerOptions: baseURL?.includes("openrouter.ai") && request.model.startsWith("anthropic/") ? { [id]: { cache_control: { type: "ephemeral" } } } : undefined,
     };
     const reader = await Promise.resolve(model(request.model).doStream(options)).then(
       (result) => result.stream.getReader(),

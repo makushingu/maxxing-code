@@ -60,7 +60,8 @@ export async function update(args: string[], print: (text: string) => void): Pro
     return 1;
   }
   const file = `maxxing-code-${process.platform}-${process.arch}`;
-  const asset = release.assets.find((a) => a.name === file);
+  const packed = release.assets.find((a) => a.name === `${file}.gz`);
+  const asset = packed ?? release.assets.find((a) => a.name === file);
   const sums = release.assets.find((a) => a.name === "checksums.txt");
   if (!asset || !sums) {
     print(`Release ${latest} has no binary for this system (${file}).`);
@@ -72,7 +73,8 @@ export async function update(args: string[], print: (text: string) => void): Pro
     print(`Download failed (${binary.ok ? list.status : binary.status}). Nothing changed.`);
     return 1;
   }
-  const bytes = new Uint8Array(await binary.arrayBuffer());
+  const downloaded = new Uint8Array(await binary.arrayBuffer());
+  const bytes = packed ? Bun.gunzipSync(downloaded) : downloaded;
   const expected = (await list.text()).split("\n").find((line) => line.endsWith(` ${file}`))?.split(" ")[0];
   const actual = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
   if (!expected || expected !== actual) {

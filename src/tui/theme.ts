@@ -63,7 +63,6 @@ function makeTheme(name: string) {
 export let theme: Theme = makeTheme("harness");
 export const setTheme = (name: string | undefined): Theme => (theme = makeTheme(name ?? "harness"));
 
-const SMALL = ["█▀▄▀█ ▄▀█ ▀▄▀ ▀▄▀ █ █▄ █ █▀▀   █▀▀ █▀█ █▀▄ █▀▀", "█ ▀ █ █▀█ █ █ █ █ █ █ ▀█ █▄█   █▄▄ █▄█ █▄▀ ██▄"];
 const BIG = [
   "███╗   ███╗ █████╗ ██╗  ██╗██╗  ██╗██╗███╗   ██╗ ██████╗ ",
   "████╗ ████║██╔══██╗╚██╗██╔╝╚██╗██╔╝██║████╗  ██║██╔════╝ ",
@@ -75,11 +74,11 @@ const BIG = [
 const GLOW = "#22d3ee";
 const mix = (a: string, b: string, t: number) => `#${[1, 3, 5].map((i) => Math.round(Number.parseInt(a.slice(i, i + 2), 16) * (1 - t) + Number.parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("")}`;
 
-/** The start screen: large letters shaded from the accent color when the terminal is wide enough, two rows otherwise. */
+/** The start screen: large letters shaded from the accent color when the terminal is wide enough, the name otherwise. */
 export function banner(width: number, details: string[] = []): string[] {
   const accent = (PALETTES[theme.name] ?? PALETTES.harness!).accent;
   const big = width >= BIG[0]!.length + 4;
-  const art = big ? BIG.map((line, i) => fg(mix(accent, GLOW, i / (BIG.length - 1)))(line)) : width >= SMALL[0]!.length + 4 ? SMALL.map((line) => theme.accent(line)) : [theme.accent(theme.bold("MAXXING CODE"))];
+  const art = big ? BIG.map((line, i) => fg(mix(accent, GLOW, i / (BIG.length - 1)))(line)) : [theme.accent(theme.bold("MAXXING CODE"))];
   const title = big ? [`${theme.bold(fg(GLOW)("C O D E"))}  ${theme.dim("A coding agent for your terminal, with any API key")}`] : [];
   return ["", ...art, ...title, "", ...details.map((d) => theme.dim(d)), ""].map((line) => `  ${line}`);
 }

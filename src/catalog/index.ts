@@ -107,3 +107,19 @@ export function costOf(ref: string, usage: Usage): number {
   const { price } = modelInfo(ref);
   return (usage.input * price.input + usage.output * price.output + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite) / 1_000_000;
 }
+
+/** Ollama serves a model with a context of its own (often 4,096 tokens), far below what the model allows: load it and read both. */
+export async function ollamaContext(baseURL: string, model: string): Promise<{ served: number; max?: number } | undefined> {
+  const origin = baseURL.replace(/\/v1$/, "");
+  const post = (path: string) => fetch(`${origin}${path}`, { method: "POST", body: JSON.stringify({ model, stream: false }), signal: AbortSignal.timeout(120_000) });
+  try {
+    if (!(await post("/api/generate")).ok) return undefined; // an empty request loads the model
+    const running = (await (await fetch(`${origin}/api/ps`)).json()) as { models?: { name: string; context_length?: number }[] };
+    const served = running.models?.find((m) => m.name === model)?.context_length;
+    const details = (await (await post("/api/show")).json()) as { model_info?: Record<string, unknown> };
+    const max = Object.entries(details.model_info ?? {}).find(([key]) => key.endsWith(".context_length"))?.[1];
+    return served ? { served, max: typeof max === "number" ? max : undefined } : undefined;
+  } catch {
+    return undefined;
+  }
+}

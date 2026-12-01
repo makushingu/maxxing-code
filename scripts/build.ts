@@ -1,6 +1,6 @@
 // Builds the single-file binaries.
 //   bun scripts/build.ts          this machine only → dist/maxxing-code
-//   bun scripts/build.ts --all    every platform → dist/maxxing-code-<os>-<arch>, dist/checksums.txt and the
+//   bun scripts/build.ts --all    every platform → dist/maxxing-code-<os>-<arch>(.gz), dist/checksums.txt and the
 //                                 npm packages under dist/npm (the launcher plus one package per platform)
 import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { $ } from "bun";
@@ -20,11 +20,13 @@ if (!all) await compile("dist/maxxing-code");
 else {
   const sums: string[] = [];
   const { version, description, license } = manifest;
-  const common = { version, license, repository: { type: "git", url: "git+https://github.com/romainmaxxing/maxxing-code.git" } };
+  const common = { version, license, repository: { type: "git", url: `git+https://github.com/${manifest.repository.replace("github:", "")}.git` } };
   for (const target of TARGETS) {
     const file = `maxxing-code-${target}`;
     await compile(`dist/${file}`, target);
-    sums.push(`${new Bun.CryptoHasher("sha256").update(await Bun.file(`dist/${file}`).arrayBuffer()).digest("hex")}  ${file}`);
+    const bytes = new Uint8Array(await Bun.file(`dist/${file}`).arrayBuffer());
+    sums.push(`${new Bun.CryptoHasher("sha256").update(bytes).digest("hex")}  ${file}`);
+    writeFileSync(`dist/${file}.gz`, Bun.gzipSync(bytes)); // what the install script and the update command download
     const [os, cpu] = target.split("-");
     const dir = `dist/npm/${file}`;
     mkdirSync(dir, { recursive: true });

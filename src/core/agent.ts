@@ -14,6 +14,7 @@ import { type PermissionMode, type Settings, addProjectRule } from "./config.ts"
 import type { AgentEvent, TurnEndReason } from "./events.ts";
 import { Permissions } from "./permissions.ts";
 import { systemPrompt } from "./prompt.ts";
+import { writtenToolCalls } from "./repair.ts";
 import type { Session } from "./session.ts";
 import { type InstructionFile, type MarkdownResource, type Skill, loadAgentTypes, loadInstructions, loadSkills } from "./workspace.ts";
 
@@ -42,6 +43,10 @@ export type AgentOptions = {
 };
 
 const MAX_ATTEMPTS = 3;
+const SMALL_CONTEXT = 16_384;
+/** The same tool calls again and again: a note at the third time, the turn stops at the tenth. */
+const REPEAT_NOTE = 3;
+const REPEAT_STOP = 10;
 const add = (a: Usage, b: Usage) => {
   for (const key of Object.keys(a) as (keyof Usage)[]) a[key] += b[key];
 };
@@ -159,6 +164,8 @@ export class Agent {
     let text = "";
     let reason: TurnEndReason = "done";
     let error: string | undefined;
+    let lastCalls = "";
+    let repeats = 0;
     this.checkpoints.begin(this.session.leaf);
     this.emit({ type: "turn_start" });
     this.pushUser(input, "prompt");
@@ -184,7 +191,12 @@ export class Agent {
           this.pushUser(next, "queue");
           continue;
         }
+        const same = JSON.stringify(calls.map((c) => [c.name, c.input]));
+        repeats = same === lastCalls ? repeats + 1 : 1;
+        lastCalls = same;
+        if (repeats >= REPEAT_STOP) throw new Error(`Stopped: the model made the same tool call ${repeats} times in a row.`);
         const outcome = await this.runTools(calls, signal);
+        if (repeats >= REPEAT_NOTE) outcome.results.at(-1)!.output += `\n\n[You have now made this exact call ${repeats} times in a row and it gives the same result. Do something different, or answer the user.]`;
         this.session.append({ type: "message", message: { role: "tool", content: outcome.results } });
         if (signal.aborted) reason = "interrupted";
         else if (outcome.denied) reason = "denied";
@@ -214,7 +226,9 @@ export class Agent {
   private async callModel(signal: AbortSignal) {
     const info = modelInfo(this.model);
     const system = systemPrompt({ cwd: this.cwd, model: this.model, mode: this.mode, instructions: this.instructions, subAgent: this.options.subAgent });
-    const tools = this.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+    // a small context cannot afford long tool descriptions: the first sentence is kept
+    const brief = (text: string) => (info.context <= SMALL_CONTEXT ? (/^.*?[.:](?=\s|$)/s.exec(text)?.[0] ?? text) : text);
+    const tools = this.tools.map((t) => ({ name: t.name, description: brief(t.description), inputSchema: t.inputSchema }));
     let compacted = false;
     for (let attempt = 1; ; attempt++) {
       const blocks: (TextBlock | ThinkingBlock | ToolCallBlock)[] = [];
@@ -263,7 +277,9 @@ export class Agent {
         await sleep(delayMs, signal);
         continue;
       }
-      const message = { role: "assistant" as const, content: clean(blocks) };
+      const written = blocks.some((b) => b.type === "tool_call") ? [] : writtenToolCalls(blocks.filter((b): b is TextBlock => b.type === "text").map((b) => b.text).join(""), tools.map((t) => t.name));
+      if (written.length) this.emit({ type: "stream_reset" }); // what was shown as text was a call
+      const message = { role: "assistant" as const, content: written.length ? [...clean(blocks.filter((b) => b.type !== "text")), ...written] : clean(blocks) };
       const total = callUsage.input + callUsage.output + callUsage.cacheRead + callUsage.cacheWrite;
       this.contextTokens = total || estimateTokens([...this.session.context().messages, message]);
       const cost = reported ?? costOf(this.model, callUsage);

@@ -49,7 +49,7 @@ is in the window.
 
 ## Export
 
-`/export notes.md`, `/export notes.html`, or `maxxing-code export <id> [file]`: the conversation, the tool calls
+`/export notes.md` or `maxxing-code export <id> [file]`: the conversation, the tool calls
 and the cost, as a document.
 
 ## File format

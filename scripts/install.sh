@@ -44,7 +44,9 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 echo "Downloading $file..."
-curl -fSL --progress-bar "$base/$file" -o "$tmp/$file"
+# compressed when the release has it (half the size), the plain binary otherwise
+if curl -fSL --progress-bar "$base/$file.gz" -o "$tmp/$file.gz" 2>/dev/null; then gunzip "$tmp/$file.gz"
+else curl -fSL --progress-bar "$base/$file" -o "$tmp/$file"; fi
 curl -fsSL "$base/checksums.txt" -o "$tmp/checksums.txt"
 
 expected="$(grep " $file\$" "$tmp/checksums.txt" | cut -d' ' -f1)"

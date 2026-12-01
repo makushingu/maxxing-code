@@ -84,7 +84,7 @@ type it, drop the file on the terminal, or press Ctrl+V to paste the image of th
 | `/init` | analyze the project and write `MAXXING.md` |
 | `/memory` | instruction files loaded for this folder |
 | `/skills`, `/agents`, `/mcp` | what is available here |
-| `/export [file.md or file.html]` | write the session to a file |
+| `/export [file.md]` | write the session to a Markdown file |
 | `/theme [name]` | harness, dark, light |
 | `/doctor` | check the installation |
 | `/quit` | leave |

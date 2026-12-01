@@ -10,7 +10,7 @@ Maxxing Code is written from scratch. It uses these libraries, bundled in the bi
 | [@modelcontextprotocol/sdk](https://github.com/modelcontextprotocol/typescript-sdk) | MIT | MCP client |
 | [node-html-markdown](https://github.com/crosstype/node-html-markdown) | MIT | web pages to Markdown |
 | [diff](https://github.com/kpdecker/jsdiff) | BSD-3-Clause | diffs of edits |
-| [marked](https://github.com/markedjs/marked) | MIT | Markdown (terminal and HTML export) |
+| [marked](https://github.com/markedjs/marked) | MIT | Markdown in the terminal (through pi-tui) |
 | [zod](https://github.com/colinhacks/zod) | MIT | required by the SDKs above |
 | [Bun](https://bun.sh) | MIT | runtime embedded in the binary |
 

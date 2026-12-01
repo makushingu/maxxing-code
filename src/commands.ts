@@ -4,17 +4,17 @@ import { catalog, configuredProviders, listModels, listProviders, modelInfo, pro
 import { defaultModel, modelProblem } from "./app.ts";
 import { VERSION, getKey, home, loadKeys, loadSettings, saveKey, updateUserSettings } from "./core/config.ts";
 import { signIn, signOut } from "./mcp/auth.ts";
-import { exportHtml, exportMarkdown } from "./core/export.ts";
+import { exportMarkdown } from "./core/export.ts";
 import { Session, findSession, listSessions } from "./core/session.ts";
 import { INSTRUCTION_FILES, loadInstructions, loadSkills } from "./core/workspace.ts";
 import { ripgrep } from "./tools/search.ts";
 import { update as runUpdate } from "./update.ts";
 
-type Context = { cwd: string; refresh: boolean };
-const print = (text: string) => console.log(text);
+type Context = { cwd: string; refresh: boolean; print: (text: string) => void };
 const mask = (value: string) => (value.length > 10 ? `${value.slice(0, 4)}…${value.slice(-4)}` : "…");
 
-async function keys(args: string[]): Promise<number> {
+async function keys(args: string[], context: Context): Promise<number> {
+  const { print } = context;
   const [action = "list", name] = args;
   if (action === "list") {
     const stored = loadKeys();
@@ -54,6 +54,7 @@ async function keys(args: string[]): Promise<number> {
 }
 
 async function models(args: string[], context: Context): Promise<number> {
+  const { print } = context;
   if (context.refresh) print(`Catalog refreshed from models.dev: ${await refreshCatalog()}`);
   const settings = loadSettings(context.cwd);
   const [provider] = args;
@@ -75,6 +76,7 @@ async function models(args: string[], context: Context): Promise<number> {
 }
 
 async function sessions(_args: string[], context: Context): Promise<number> {
+  const { print } = context;
   const list = listSessions(context.cwd);
   if (!list.length) return print("No session in this folder yet."), 0;
   for (const s of list.slice(0, 50)) print(`${s.id}  ${new Date(s.updatedAt).toISOString().slice(0, 16).replace("T", " ")}  ${String(s.messages).padStart(4)} msg  ${s.title}`);
@@ -83,17 +85,19 @@ async function sessions(_args: string[], context: Context): Promise<number> {
 }
 
 async function exportCommand(args: string[], context: Context): Promise<number> {
+  const { print } = context;
   const [id, file] = args;
   const found = id ? findSession(id, context.cwd) : listSessions(context.cwd)[0];
   if (!found) throw new Error("No such session.");
   const session = Session.open(found.path);
-  const document = file?.endsWith(".html") ? await exportHtml(session) : exportMarkdown(session);
+  const document = exportMarkdown(session);
   if (file) writeFileSync(file, document), print(`Written to ${file}`);
   else print(document);
   return 0;
 }
 
 async function doctor(_args: string[], context: Context): Promise<number> {
+  const { print } = context;
   const settings = loadSettings(context.cwd);
   const model = defaultModel(settings);
   const problem = modelProblem(settings, model);
@@ -115,6 +119,7 @@ async function doctor(_args: string[], context: Context): Promise<number> {
 
 /** MCP servers of the user's settings: list, add, remove, sign in. */
 async function mcp(args: string[], context: Context): Promise<number> {
+  const { print } = context;
   const [action = "list", name, ...rest] = args;
   const servers = loadSettings(context.cwd).mcpServers ?? {};
   const usage = "Usage: maxxing-code mcp [list | add NAME URL | add NAME -- COMMAND ARGS… | remove NAME | login NAME | logout NAME]";
@@ -149,6 +154,6 @@ async function mcp(args: string[], context: Context): Promise<number> {
   return 0;
 }
 
-const update = (args: string[]) => runUpdate(args, print);
+const update = (args: string[], context: Context) => runUpdate(args, context.print);
 
 export const COMMANDS: Record<string, (args: string[], context: Context) => Promise<number>> = { keys, models, sessions, export: exportCommand, doctor, update, mcp };

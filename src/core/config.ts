@@ -2,10 +2,12 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import manifest from "../../package.json" with { type: "json" };
 import type { Effort, Protocol } from "../providers/types.ts";
 
-export const VERSION = "0.2.1";
-export const REPO = "romainmaxxing/maxxing-code"; // where releases are published
+/** Version and repository are written once, in package.json. */
+export const VERSION: string = manifest.version;
+export const REPO: string = manifest.repository.replace("github:", "");
 export const home = () => process.env.MAXXING_CODE_HOME ?? join(homedir(), ".maxxing-code");
 export const PROJECT_DIRS = [".maxxing", ".claude"] as const; // native first, then the compatible one
 

@@ -53,8 +53,16 @@ The same block can override the `baseURL` of a known provider. `models` is what 
 `context` is the context size of its models in tokens (128,000 when absent): set it to what the server really
 allows, since the conversation is summarized when it gets close to that size. Costs of your own endpoints show as 0.
 
-Small local models often cannot call tools: they write the call as text and nothing happens. Maxxing Code says so
-when it sees it; pick a model made for tool use.
+### Local models
+
+- **Context size.** Ollama serves a model with a context of its own, 4,096 tokens by default on most machines,
+  whatever the model allows, and silently cuts what does not fit: the agent then loses its instructions. Maxxing
+  Code reads the real size when you pick the model and warns when it is too small. Start Ollama with
+  `OLLAMA_CONTEXT_LENGTH=32768` (or more), then `/connect` again. For other servers, set the size they really use.
+- **Tool calls written as text.** Small models often write a tool call as JSON in their answer instead of making
+  it. When the whole answer is such a call, Maxxing Code runs it as a call.
+- **Small contexts.** Under 16,384 tokens, tool descriptions are shortened to their first sentence.
+- `/connect` on an endpoint you already saved reads its list of models again.
 
 ## Costs
 
@@ -63,7 +71,8 @@ is the one the provider reports when it does (OpenRouter), otherwise tokens × c
 session; the status line shows the running total; `--json` and ACP carry it per call.
 
 With Anthropic models the system prompt and the conversation are marked for prompt caching, which makes long
-sessions several times cheaper.
+sessions several times cheaper; Claude models reached through OpenRouter are cached too. Most other providers
+cache by themselves.
 
 ## Reasoning effort
 

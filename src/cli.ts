@@ -27,7 +27,7 @@ Commands
   keys [list | set NAME | delete NAME]   API keys (stored in a private file)
   models [provider] [--refresh]          providers and models of the catalog
   sessions                               sessions of this folder
-  export <id> [file.md | file.html]      a session as Markdown or HTML
+  export <id> [file.md]                  a session as Markdown
   mcp [list | add | remove | login]      MCP servers: add NAME URL, add NAME -- COMMAND ARGS…, login NAME
   doctor                                 check the installation
   update [check]                         install the latest version (check: only say if there is one)
@@ -76,7 +76,7 @@ async function main(): Promise<number> {
 
   const [command, ...rest] = positionals;
   const commands = await import("./commands.ts");
-  if (command && command in commands.COMMANDS && !values.print) return commands.COMMANDS[command]!(rest, { cwd, refresh: !!values.refresh });
+  if (command && command in commands.COMMANDS && !values.print) return commands.COMMANDS[command]!(rest, { cwd, refresh: !!values.refresh, print: console.log });
   if (command === "acp") return (await import("./facades/acp.ts")).runAcp();
 
   const prompt = positionals.join(" ");
