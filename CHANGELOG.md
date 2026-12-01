@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- System prompt: says what Maxxing Code is and where its source and documentation are, and has a short section on
+  each tool and on how to call tools, written to hold with small and local models too.
+
 ## 0.2.0
 
 - `/connect`: add a provider from the terminal, or **Custom API**: any address and key (a local model, a gateway).
