@@ -33,6 +33,8 @@ else {
     writeFileSync(`${dir}/package.json`, `${JSON.stringify({ name: file, description: `Maxxing Code binary for ${os} ${cpu}`, ...common, os: [os], cpu: [cpu], files: ["maxxing-code"] }, null, 2)}\n`);
   }
   writeFileSync("dist/checksums.txt", `${sums.join("\n")}\n`);
+  const here = `dist/maxxing-code-${process.platform}-${process.arch}`;
+  if (await Bun.file(here).exists()) cpSync(here, "dist/maxxing-code"); // the one of this machine, for tests and the bench
   const main = "dist/npm/maxxing-code";
   mkdirSync(`${main}/bin`, { recursive: true });
   cpSync("npm/maxxing-code.cjs", `${main}/bin/maxxing-code.cjs`);

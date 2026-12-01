@@ -19,7 +19,9 @@ case "$(uname -m)" in
 esac
 
 file="maxxing-code-$os-$arch"
-if [ -n "${VERSION:-}" ]; then
+if [ -n "${MAXXING_CODE_BASE_URL:-}" ]; then
+  base="$MAXXING_CODE_BASE_URL" # a mirror, or a local folder served over HTTP
+elif [ -n "${VERSION:-}" ]; then
   base="https://github.com/$REPO/releases/download/v$VERSION"
 else
   base="https://github.com/$REPO/releases/latest/download"
