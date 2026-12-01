@@ -1,0 +1,33 @@
+{
+  "name": "maxxing-code",
+  "version": "0.0.1",
+  "description": "A terminal coding agent that works with any API key.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "maxxing-code": "dist/maxxing-code.js"
+  },
+  "scripts": {
+    "dev": "bun run src/cli.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "build": "bun run scripts/build.ts"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^2.12.0",
+    "@ai-sdk/anthropic": "^4.0.112",
+    "@ai-sdk/google": "^4.0.129",
+    "@ai-sdk/openai": "^4.0.126",
+    "@ai-sdk/openai-compatible": "^3.0.97",
+    "@ai-sdk/provider": "^4.0.39",
+    "@earendil-works/pi-tui": "^1.7.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "diff": "^9.0.0",
+    "node-html-markdown": "^2.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
