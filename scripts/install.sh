@@ -1,0 +1,50 @@
+#!/bin/sh
+# Installs the maxxing-code binary for this machine into ~/.local/bin (or $MAXXING_CODE_INSTALL_DIR).
+# Usage: curl -fsSL https://raw.githubusercontent.com/makushingu/maxxing-code/main/scripts/install.sh | sh
+# A specific version: ... | VERSION=0.1.0 sh
+set -eu
+
+REPO="makushingu/maxxing-code"
+DIR="${MAXXING_CODE_INSTALL_DIR:-$HOME/.local/bin}"
+
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=darwin ;;
+  *) echo "Unsupported system: $(uname -s). On Windows, use WSL." >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch=x64 ;;
+  arm64 | aarch64) arch=arm64 ;;
+  *) echo "Unsupported processor: $(uname -m)." >&2; exit 1 ;;
+esac
+
+file="maxxing-code-$os-$arch"
+if [ -n "${VERSION:-}" ]; then
+  base="https://github.com/$REPO/releases/download/v$VERSION"
+else
+  base="https://github.com/$REPO/releases/latest/download"
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+echo "Downloading $file..."
+curl -fSL --progress-bar "$base/$file" -o "$tmp/$file"
+curl -fsSL "$base/checksums.txt" -o "$tmp/checksums.txt"
+
+expected="$(grep " $file\$" "$tmp/checksums.txt" | cut -d' ' -f1)"
+if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$tmp/$file" | cut -d' ' -f1)"
+else actual="$(shasum -a 256 "$tmp/$file" | cut -d' ' -f1)"; fi
+if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+  echo "Checksum mismatch for $file: the download is not what was published. Nothing installed." >&2
+  exit 1
+fi
+
+mkdir -p "$DIR"
+chmod +x "$tmp/$file"
+mv "$tmp/$file" "$DIR/maxxing-code"
+echo "Installed $("$DIR/maxxing-code" --version) in $DIR/maxxing-code"
+case ":$PATH:" in
+  *":$DIR:"*) ;;
+  *) echo "Add it to your PATH:  export PATH=\"$DIR:\$PATH\"" ;;
+esac
+echo "Start with:  maxxing-code"

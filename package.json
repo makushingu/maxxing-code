@@ -3,15 +3,16 @@
   "version": "0.1.0",
   "description": "A terminal coding agent that works with any API key.",
   "license": "MIT",
+  "private": true,
   "type": "module",
-  "bin": {
-    "maxxing-code": "dist/maxxing-code.js"
-  },
   "scripts": {
     "dev": "bun run src/cli.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "build": "bun run scripts/build.ts"
+    "build": "bun scripts/build.ts",
+    "build:all": "bun scripts/build.ts --all",
+    "catalog": "bun scripts/catalog.ts",
+    "bench": "bun bench/run.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.12.0",

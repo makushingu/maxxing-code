@@ -153,6 +153,7 @@ test("a sub-agent has its own context and returns its last message", async () =>
   expect(provider.requests[1]!.system).toContain("sub-agent");
   expect(provider.requests[1]!.tools.some((t) => t.name === "task")).toBe(false);
   expect(events.some((e) => e.type === "subagent")).toBe(true);
+  expect(agent.session.totals().usage.input).toBe(30); // two calls of the agent, one of the sub-agent
 });
 
 test("cost and usage add up", async () => {

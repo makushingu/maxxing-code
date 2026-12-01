@@ -124,10 +124,13 @@ export class Session {
   totals(): { cost: number; usage: Usage } {
     const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 };
     let cost = 0;
+    const count = (part: { cost?: number; usage?: Usage }) => {
+      cost += part.cost ?? 0;
+      if (part.usage) for (const key of Object.keys(usage) as (keyof Usage)[]) usage[key] += part.usage[key] ?? 0;
+    };
     for (const entry of this.entries.values()) {
-      if (entry.type !== "message") continue;
-      cost += entry.cost ?? 0;
-      if (entry.usage) for (const key of Object.keys(usage) as (keyof Usage)[]) usage[key] += entry.usage[key];
+      if (entry.type === "message") count(entry);
+      else if (entry.type === "meta" && entry.key === "subagent") count(entry.value as { cost?: number; usage?: Usage }); // what sub-agents spent
     }
     return { cost, usage };
   }

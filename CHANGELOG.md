@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.1.0
+
+First version.
+
+- Core: streaming agent loop, parallel tool calls, steer and queue while it works, clean interruption, three
+  attempts on passing errors, compaction prepared in the background, bounded tool outputs.
+- Providers: Anthropic Messages, OpenAI Chat Completions (and every compatible endpoint), OpenAI Responses, Gemini.
+  Embedded model catalog (models.dev) with context sizes and prices; cost per call and per session.
+- Tools: `read`, `write`, `edit`, `bash`, `grep`, `glob`, `web_fetch`, `web_search`, `todo`, `task`, `ask_user`,
+  `skill`, `exit_plan`, and MCP tools (stdio and HTTP).
+- Permissions: modes `default`, `accept-edits`, `plan`, `bypass`; allow / deny / ask rules; optional bubblewrap
+  sandbox for commands on Linux.
+- Instruction files: `MAXXING.md`, compatible with `CLAUDE.md` and `AGENTS.md`, `@imports`, skills, custom
+  commands, sub-agent types, `.mcp.json`.
+- Sessions: JSONL tree files, resume, fork, undo of file changes, export to Markdown and HTML.
+- Front ends: interactive terminal, `-p`, `--json`, `acp`.
