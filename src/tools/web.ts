@@ -3,7 +3,7 @@ import { getKey } from "../core/config.ts";
 import { type Tool, schema } from "./types.ts";
 import { bound, errorText } from "./util.ts";
 
-const USER_AGENT = "maxxing-code (+https://github.com/makushingu/maxxing-code)";
+const USER_AGENT = "maxxing-code (+https://github.com/romainmaxxing/maxxing-code)";
 
 export const webFetch: Tool<{ url: string }> = {
   name: "web_fetch",

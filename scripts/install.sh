@@ -1,10 +1,10 @@
 #!/bin/sh
 # Installs the maxxing-code binary for this machine into ~/.local/bin (or $MAXXING_CODE_INSTALL_DIR).
-# Usage: curl -fsSL https://raw.githubusercontent.com/makushingu/maxxing-code/main/scripts/install.sh | sh
+# Usage: curl -fsSL https://raw.githubusercontent.com/romainmaxxing/maxxing-code/main/scripts/install.sh | sh
 # A specific version: ... | VERSION=0.1.0 sh
 set -eu
 
-REPO="makushingu/maxxing-code"
+REPO="romainmaxxing/maxxing-code"
 DIR="${MAXXING_CODE_INSTALL_DIR:-$HOME/.local/bin}"
 
 case "$(uname -s)" in
@@ -44,6 +44,13 @@ fi
 mkdir -p "$DIR"
 chmod +x "$tmp/$file"
 mv "$tmp/$file" "$DIR/maxxing-code"
+if [ "$os" = darwin ]; then
+  # macOS refuses a binary with a quarantine flag or without a valid signature: clear one, add a local one.
+  xattr -d com.apple.quarantine "$DIR/maxxing-code" 2>/dev/null || true
+  if command -v codesign >/dev/null 2>&1 && ! codesign -v "$DIR/maxxing-code" 2>/dev/null; then
+    codesign --force --sign - "$DIR/maxxing-code" 2>/dev/null || true
+  fi
+fi
 echo "Installed $("$DIR/maxxing-code" --version) in $DIR/maxxing-code"
 case ":$PATH:" in
   *":$DIR:"*) ;;

@@ -30,10 +30,10 @@ $ maxxing-code
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/makushingu/maxxing-code/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/romainmaxxing/maxxing-code/main/scripts/install.sh | sh
 ```
 
-or with npm: `npm install -g maxxing-code`. Linux and macOS (x64 and arm64). On Windows, use WSL.
+Linux and macOS (x64 and arm64). On Windows, use WSL. An npm package will follow.
 
 ## Start
 

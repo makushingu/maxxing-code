@@ -20,7 +20,7 @@ if (!all) await compile("dist/maxxing-code");
 else {
   const sums: string[] = [];
   const { version, description, license } = manifest;
-  const common = { version, license, repository: { type: "git", url: "git+https://github.com/makushingu/maxxing-code.git" } };
+  const common = { version, license, repository: { type: "git", url: "git+https://github.com/romainmaxxing/maxxing-code.git" } };
   for (const target of TARGETS) {
     const file = `maxxing-code-${target}`;
     await compile(`dist/${file}`, target);

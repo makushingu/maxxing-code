@@ -96,5 +96,5 @@ prompt or a tool.
 
 `bun run build:all` produces the four binaries, `dist/checksums.txt` and the npm packages under `dist/npm/`. A
 release is a tag `vX.Y.Z` with the binaries and the checksums attached (the install script reads them from there),
-then `npm publish` of each platform package and of `maxxing-code`. Bump `version` in `package.json` and `VERSION`
+then `npm publish` of each platform package and of `maxxing-code` (not published yet). Bump `version` in `package.json` and `VERSION`
 in `src/core/config.ts` together (a test checks they match) and add a section to `CHANGELOG.md`.
