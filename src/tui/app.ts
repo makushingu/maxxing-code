@@ -486,6 +486,7 @@ class App implements Host {
         const problem = modelProblem(this.settings, model);
         if (problem) return this.say(problem, theme.warning);
         agent.model = model;
+        this.options.model = model; // the next /new keeps it
         agent.session.append({ type: "meta", key: "model", value: model });
         updateUserSettings((s) => (s.model = model));
         return this.say(`Model: ${model}${modelInfo(model).known ? "" : " (not in the catalog: context size and prices unknown)"}`);

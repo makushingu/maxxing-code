@@ -52,12 +52,13 @@ test("skills, commands and settings: .maxxing wins over .claude, lists add up", 
   writeFileSync(join(root, ".claude/commands/fix.md"), "---\ndescription: Fix an issue\n---\nFix issue $ARGUMENTS now");
   const command = loadCommands(root).find((c) => c.name === "fix")!;
   expect(expandCommand(command, "42")).toBe("Fix issue 42 now");
-  writeFileSync(join(root, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls:*)"], deny: ["Read(.env)"] }, mcpServers: { a: { command: "x" } } }));
+  writeFileSync(join(root, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls:*)"], deny: ["Read(.env)"] }, mcpServers: { a: { command: "x" } }, model: "opus" }));
   writeFileSync(join(root, ".maxxing/settings.json"), JSON.stringify({ permissions: { allow: ["Edit"] }, mode: "plan" }));
   writeFileSync(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { b: { url: "http://x" } } }));
   const settings = loadSettings(root);
   expect(settings.permissions).toEqual({ allow: ["Bash(ls:*)", "Edit"], deny: ["Read(.env)"] });
   expect(settings.mode).toBe("plan");
+  expect(settings.model).toBeUndefined(); // the model another tool chose is not ours
   expect(Object.keys(settings.projectMcpServers!).sort()).toEqual(["a", "b"]);
   expect(settings.mcpServers).toBeUndefined();
   expect(frontMatter("---\na: 1\nb: \"two\"\n---\nrest").meta).toEqual({ a: "1", b: "two" });

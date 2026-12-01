@@ -50,7 +50,8 @@ Everything lives in plain files. Nothing is required: without any of them, Maxxi
 Settings files are merged in this order, later ones winning: user, then for each folder from the root down to the
 working directory `.claude/settings.json`, `.claude/settings.local.json`, `.maxxing/settings.json`,
 `.maxxing/settings.local.json`. Permission lists add up instead of replacing each other. Command-line options win
-over settings.
+over settings. From a `.claude` folder only the permission rules and the MCP servers are read: its model and its
+other choices belong to another tool.
 
 ## Environment variables
 

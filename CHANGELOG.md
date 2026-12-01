@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- The chosen model is kept: a `model` written by another tool in a `.claude/settings.json` (the one in the home
+  folder included) no longer replaces it, and `/new` keeps the model picked with `/model`.
+
 ## 0.1.1
 
 - Start screen: large shaded letters in the terminal interface and in the install script, with a compact form for

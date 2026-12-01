@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Effort, Protocol } from "../providers/types.ts";
 
-export const VERSION = "0.1.1";
+export const VERSION = "0.1.2";
 export const home = () => process.env.MAXXING_CODE_HOME ?? join(homedir(), ".maxxing-code");
 export const PROJECT_DIRS = [".maxxing", ".claude"] as const; // native first, then the compatible one
 
@@ -57,6 +57,7 @@ export function ancestors(cwd: string): string[] {
 const userSettingsPath = () => join(home(), "settings.json");
 
 /** User settings, then each project settings file from the root down to cwd; lists are concatenated. */
+// The home folder is an ancestor of most projects, so ~/.claude/settings.json is read here too.
 export function loadSettings(cwd: string): Settings {
   const files = [userSettingsPath()];
   for (const dir of ancestors(cwd))
@@ -66,7 +67,8 @@ export function loadSettings(cwd: string): Settings {
     const s = readJson<Settings>(file);
     if (!s || typeof s !== "object") continue;
     const { permissions, providers, mcpServers, ...rest } = s;
-    Object.assign(merged, rest);
+    // a .claude folder belongs to another tool: its rules and MCP servers are honored, its model and other choices are not ours
+    if (!file.includes(`/${PROJECT_DIRS[1]}/`)) Object.assign(merged, rest);
     if (permissions) {
       merged.permissions ??= {};
       for (const key of ["allow", "deny", "ask"] as const)
