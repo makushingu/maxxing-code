@@ -19,7 +19,7 @@ $ maxxing-code
 - **One binary, any model.** No runtime to install. Pick the model per session; prices and context sizes come from
   an embedded catalog, so the cost of a session is known to the cent.
 - **Safe by default.** It asks before changing a file or running a command. Four modes (`default`, `accept-edits`,
-  `plan`, `bypass`) one key apart, and allow / deny rules that hold in every mode.
+  `plan`, `bypass`), and allow / deny rules that hold in every mode. A repository you open cannot loosen them.
 - **Your project's instructions, as they are.** It reads `MAXXING.md`, and also `CLAUDE.md` and `AGENTS.md`, with
   `@imports`, skills, custom commands and `.mcp.json`. Nothing to convert.
 - **Four ways to use it.** Interactive terminal, `-p` for scripts, `--json` for an event stream, and `acp` to plug

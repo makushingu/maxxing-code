@@ -4,7 +4,16 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { home, readJson, writeJson } from "./config.ts";
 
-export type Checkpoint = { entryId: string | null; files: Record<string, string | null> };
+/** A file as it was: its text, `{ base64 }` when it is not text (an image, a binary), or null when it did not exist. */
+type Saved = string | { base64: string } | null;
+export type Checkpoint = { entryId: string | null; files: Record<string, Saved> };
+
+function snapshot(path: string): Saved {
+  if (!existsSync(path)) return null;
+  const bytes = readFileSync(path);
+  const text = bytes.toString("utf8");
+  return !bytes.includes(0) && Buffer.from(text, "utf8").equals(bytes) ? text : { base64: bytes.toString("base64") };
+}
 
 export class Checkpoints {
   private current: Checkpoint | undefined;
@@ -24,7 +33,7 @@ export class Checkpoints {
 
   record(path: string): void {
     if (!this.current || path in this.current.files) return;
-    this.current.files[path] = existsSync(path) ? readFileSync(path, "utf8") : null;
+    this.current.files[path] = snapshot(path);
   }
 
   end(): void {
@@ -44,7 +53,7 @@ export class Checkpoints {
       if (content === null) rmSync(file, { force: true });
       else {
         mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, content);
+        writeFileSync(file, typeof content === "string" ? content : Buffer.from(content.base64, "base64"));
       }
     }
     rmSync(path);

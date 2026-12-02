@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Session } from "../src/core/session.ts";
 import { ProviderError, type ProviderEvent } from "../src/providers/types.ts";
-import { call, calls, makeAgent, say, usage } from "./helpers.ts";
+import { call, calls, makeAgent, say, tempDir, usage } from "./helpers.ts";
 
 test("a plain answer", async () => {
   const { agent, events } = makeAgent([say("hello")]);
@@ -186,4 +186,28 @@ test("the core stays small", async () => {
   const dir = join(import.meta.dir, "../src/core");
   const lines = readdirSync(dir).reduce((sum, file) => sum + readFileSync(join(dir, file), "utf8").split("\n").length, 0);
   expect(lines).toBeLessThan(3000);
+});
+
+test("undo also restores what a sub-agent changed, and the turn counts what it spent", async () => {
+  const cwd = tempDir();
+  writeFileSync(join(cwd, "a.txt"), "before\n");
+  writeFileSync(join(cwd, "b.bin"), Buffer.from([0, 255, 1, 2]));
+  const { agent } = makeAgent([calls(call("task", { description: "x", prompt: "do" })), calls(call("write", { file_path: "a.txt", content: "child\n" }), call("write", { file_path: "b.bin", content: "text" })), say("child done"), say("parent done")], { cwd });
+  const result = await agent.prompt({ text: "go" });
+  expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("child\n");
+  expect(result.usage.input).toBe(40); // two calls of the agent, two of the sub-agent
+  expect(agent.undo()?.sort()).toEqual([join(cwd, "a.txt"), join(cwd, "b.bin")]);
+  expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("before\n");
+  expect([...readFileSync(join(cwd, "b.bin"))]).toEqual([0, 255, 1, 2]);
+});
+
+test("going back to an earlier message brings back that branch's task list", async () => {
+  const { agent } = makeAgent([calls(call("todo", { todos: [{ content: "one", status: "pending" }] })), say("ok"), calls(call("todo", { todos: [{ content: "two", status: "pending" }] })), say("ok")]);
+  await agent.prompt({ text: "first" });
+  const back = agent.session.leaf;
+  await agent.prompt({ text: "second" });
+  expect(agent.todos[0]!.content).toBe("two");
+  agent.moveTo(back);
+  expect(agent.todos[0]!.content).toBe("one");
+  expect(agent.session.meta<{ content: string }[]>("todos")![0]!.content).toBe("one");
 });

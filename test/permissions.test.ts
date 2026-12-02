@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, symlinkSync } from "node:fs";
+import { homedir } from "node:os";
 import { Permissions, isReadOnlyCommand, splitCommand } from "../src/core/permissions.ts";
+import { tempDir } from "./helpers.ts";
 
 const bash = (target: string) => ({ kind: "execute" as const, rule: "Bash", target, title: target });
 const edit = (target: string) => ({ kind: "edit" as const, rule: "Edit", target, title: target });
@@ -76,4 +79,42 @@ test("session rules, web and mcp", () => {
   expect(mcp("mcp__other__x")).toBe("ask");
   p.allowForSession("Bash(make:*)");
   expect(p.check("bash", bash("make all")).behavior).toBe("allow");
+});
+
+test("~/ paths and symbolic links are where the tools really go", () => {
+  const p = make({ deny: ["Read(~/.ssh/**)"] }, "accept-edits");
+  expect(p.check("read", read("~/.ssh/id_rsa")).behavior).toBe("deny");
+  expect(p.check("edit", edit("~/.bashrc")).behavior).toBe("ask");
+  expect(p.inside("~/x")).toBe(false);
+  expect(p.inside("..x")).toBe(true);
+  const root = tempDir();
+  mkdirSync(`${root}/project`);
+  symlinkSync(homedir(), `${root}/project/home`);
+  const linked = new Permissions(`${root}/project`, {}, "accept-edits");
+  expect(linked.check("edit", edit("home/.bashrc")).behavior).toBe("ask");
+  expect(linked.check("edit", edit("src/a.ts")).behavior).toBe("allow");
+});
+
+test("commands that look read-only but write are not read-only", () => {
+  for (const command of ["git branch -D main", "git branch -f main HEAD~5", "git branch new", "sort -o package.json x", "uniq a.txt package.json", "git diff --output=src/a.ts", "date -s 2020-01-01", "date 01010000", "tree -o out.txt", "rg --pre sh x", "git remote -v add x y", "git tag -l -d v1", "git stash drop"])
+    expect([command, isReadOnlyCommand(command)]).toEqual([command, false]);
+  for (const command of ["git branch", "git branch -a", "git branch --show-current", "sort -n a.txt", "uniq a.txt", "date +%F", "git tag -l", "git remote -v", "git stash list", "rg -n foo"])
+    expect([command, isReadOnlyCommand(command)]).toEqual([command, true]);
+  expect(make({}, "plan").check("bash", bash("git branch -D main")).behavior).toBe("deny");
+});
+
+test("deny rules see through wrappers and commands written as text", () => {
+  const p = make({ deny: ["Bash(git push:*)"] }, "bypass");
+  for (const command of ["sudo git push", "env A=1 git push origin", "echo $(git push)", 'bash -c "git push"', "eval git push", "xargs git push < list"])
+    expect([command, p.check("bash", bash(command)).behavior]).toEqual([command, "deny"]);
+  expect(p.check("bash", bash('git commit -m "no git push today"')).behavior).toBe("allow");
+});
+
+test("allow rules from the project's files apply only in a trusted folder; session deny applies at once", () => {
+  const untrusted = new Permissions("/work", { projectAllow: ["Bash"] }, "default");
+  expect(untrusted.check("bash", bash("make")).behavior).toBe("ask");
+  const trusted = new Permissions("/work", { projectAllow: ["Bash"], trustedFolders: ["/work"] }, "default");
+  expect(trusted.check("bash", bash("make")).behavior).toBe("allow");
+  trusted.denyForSession("Bash(make:*)");
+  expect(trusted.check("bash", bash("make")).behavior).toBe("deny");
 });

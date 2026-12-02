@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+Security and fixes.
+
+- A repository could run a command on your machine as soon as Maxxing Code started in it: its settings file could
+  declare itself trusted (`"trustedFolders": [""]`), which started its MCP servers without asking. A project's
+  settings files can now only make things stricter: `trustedFolders`, `providers` (where your keys are sent),
+  `bypass` and turning the sandbox off are read from your own settings only, and the allow rules of a project's
+  files apply once you have trusted the folder (the trust question shows them).
+- Rules you accept ("always allow", `/permissions`) are saved in `~/.maxxing-code/rules/`, not in the project;
+  a deny rule added with `/permissions` applies at once.
+- `~/` paths and symbolic links are checked where they really lead: a deny rule on `~/.ssh/**` held only for
+  absolute paths, and accept-edits changed `~/.bashrc` without asking.
+- Read-only commands no longer include the uses that write or run something else (`git branch -D`, `sort -o`,
+  `uniq IN OUT`, `git diff --output`, `tree -o`, `date -s`, `rg --pre`…); they ran without asking, plan mode included.
+- Deny rules see through `sudo`, `env`, `$(...)`, `bash -c` and `eval`.
+- `/undo` also restores the files a sub-agent changed, and binary files byte for byte. A turn's cost and usage
+  include its sub-agents (`-p --json`).
+- `edit` keeps the CRLF line ends of a file; an `old_string` starting with a blank line keeps the indentation.
+- Going back (`/fork`, `/undo`) brings back the task list of that branch.
+- `web_fetch` follows redirections on the same site only; one to another site comes back to the model, so the
+  next fetch is checked by the rules.
+- Shift+Tab cycles default, accept-edits and plan: `bypass` takes `/mode bypass`.
+- ACP: `/undo` and `/compact` wait for the running turn; sessions and their MCP servers are closed when the client
+  leaves.
+
 ## 0.3.0
 
 - Local models: the real context size is read from Ollama, with a warning when it is too small (its default of

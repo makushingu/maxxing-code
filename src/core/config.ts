@@ -1,7 +1,7 @@
 // Paths, settings and API keys. Nothing here talks to the network.
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import manifest from "../../package.json" with { type: "json" };
 import type { Effort, Protocol } from "../providers/types.ts";
 
@@ -30,9 +30,33 @@ export type Settings = {
   mcpServers?: Record<string, McpServerConfig>;
   /** MCP servers declared by the project folder: started only once the folder is trusted. */
   projectMcpServers?: Record<string, McpServerConfig>;
+  /** Allow rules written in the project's own files: they apply only once the folder is trusted. */
+  projectAllow?: string[];
   sandbox?: boolean;
   trustedFolders?: string[];
 };
+
+/**
+ * What a settings file inside a project may set. A repository is not trusted by being opened: it may make
+ * things stricter (deny and ask rules, the sandbox, plan mode) but not looser, and never choose where your
+ * keys go (`providers`) or what is trusted (`trustedFolders`).
+ */
+function fromProject(s: Settings, merged: Settings, foreign: boolean, mine: boolean): void {
+  if (!foreign) {
+    for (const key of ["model", "smallModel", "effort", "theme"] as const) if (s[key] !== undefined) (merged as Record<string, unknown>)[key] = s[key];
+    if (s.mode && s.mode !== "bypass") merged.mode = s.mode;
+    if (s.sandbox === true) merged.sandbox = true;
+  }
+  const p = s.permissions;
+  if (p && typeof p === "object") {
+    merged.permissions ??= {};
+    for (const key of ["deny", "ask"] as const) if (Array.isArray(p[key])) merged.permissions[key] = [...(merged.permissions[key] ?? []), ...p[key]];
+    // in your home folder itself (~/.claude/settings.json…) the allow rules are yours
+    if (Array.isArray(p.allow) && mine) merged.permissions.allow = [...(merged.permissions.allow ?? []), ...p.allow];
+    else if (Array.isArray(p.allow)) merged.projectAllow = [...(merged.projectAllow ?? []), ...p.allow];
+  }
+  if (s.mcpServers && typeof s.mcpServers === "object") merged.projectMcpServers = { ...merged.projectMcpServers, ...s.mcpServers };
+}
 
 export function readJson<T>(path: string): T | undefined {
   try {
@@ -59,28 +83,33 @@ export function ancestors(cwd: string): string[] {
 }
 
 const userSettingsPath = () => join(home(), "settings.json");
+/** Rules you accepted for a folder ("always allow", /permissions): kept in your own folder, not in the project. */
+const rulesPath = (dir: string) => join(home(), "rules", `${new Bun.CryptoHasher("sha256").update(dir).digest("hex").slice(0, 32)}.json`);
 
-/** User settings, then each project settings file from the root down to cwd; lists are concatenated. */
+/**
+ * Your settings, then each project settings file from the root down to cwd; lists are concatenated.
+ * Project files are filtered (see `fromProject`); the rules you accepted for a folder are yours and always apply.
+ */
 // The home folder is an ancestor of most projects, so ~/.claude/settings.json is read here too.
 export function loadSettings(cwd: string): Settings {
-  const files = [userSettingsPath()];
-  for (const dir of ancestors(cwd))
-    for (const sub of [...PROJECT_DIRS].reverse()) files.push(join(dir, sub, "settings.json"), join(dir, sub, "settings.local.json"));
   const merged: Settings = {};
-  for (const [index, file] of files.entries()) {
-    const s = readJson<Settings>(file);
-    if (!s || typeof s !== "object") continue;
-    const { permissions, providers, mcpServers, ...rest } = s;
-    // a .claude folder belongs to another tool: its rules and MCP servers are honored, its model and other choices are not ours
-    if (!file.includes(`/${PROJECT_DIRS[1]}/`)) Object.assign(merged, rest);
-    if (permissions) {
+  const user = readJson<Settings>(userSettingsPath());
+  if (user && typeof user === "object") {
+    Object.assign(merged, user);
+    if (user.permissions) merged.permissions = { allow: [...(user.permissions.allow ?? [])], deny: [...(user.permissions.deny ?? [])], ask: [...(user.permissions.ask ?? [])] };
+  }
+  for (const dir of ancestors(cwd)) {
+    for (const sub of [...PROJECT_DIRS].reverse())
+      for (const name of ["settings.json", "settings.local.json"]) {
+        const s = readJson<Settings>(join(dir, sub, name));
+        // a .claude folder belongs to another tool: its rules and MCP servers are honored, its model and other choices are not ours
+        if (s && typeof s === "object") fromProject(s, merged, sub === PROJECT_DIRS[1], dir === homedir());
+      }
+    const accepted = readJson<{ permissions?: Settings["permissions"] }>(rulesPath(dir))?.permissions;
+    if (accepted) {
       merged.permissions ??= {};
-      for (const key of ["allow", "deny", "ask"] as const)
-        if (Array.isArray(permissions[key])) merged.permissions[key] = [...(merged.permissions[key] ?? []), ...permissions[key]];
+      for (const key of ["allow", "deny", "ask"] as const) if (Array.isArray(accepted[key])) merged.permissions[key] = [...(merged.permissions[key] ?? []), ...accepted[key]];
     }
-    if (providers) merged.providers = { ...merged.providers, ...providers };
-    if (mcpServers && index === 0) merged.mcpServers = { ...merged.mcpServers, ...mcpServers };
-    else if (mcpServers) merged.projectMcpServers = { ...merged.projectMcpServers, ...mcpServers };
   }
   // .mcp.json: the file other coding agents use for the MCP servers of a project
   const shared = readJson<{ mcpServers?: Record<string, McpServerConfig> }>(join(cwd, ".mcp.json"))?.mcpServers;
@@ -88,7 +117,13 @@ export function loadSettings(cwd: string): Settings {
   return merged;
 }
 
-export const isTrusted = (settings: Settings, cwd: string): boolean => (settings.trustedFolders ?? []).some((dir) => cwd === dir || cwd.startsWith(`${dir}/`));
+/** Trusted folders come from your own settings only (see `loadSettings`); an entry must be an absolute path. */
+export const isTrusted = (settings: Settings, cwd: string): boolean =>
+  (settings.trustedFolders ?? []).some((entry) => {
+    if (typeof entry !== "string" || !isAbsolute(entry)) return false;
+    const dir = resolve(entry);
+    return cwd === dir || cwd.startsWith(dir.endsWith(sep) ? dir : `${dir}${sep}`);
+  });
 
 export function updateUserSettings(patch: (settings: Settings) => void): void {
   const settings = readJson<Settings>(userSettingsPath()) ?? {};
@@ -96,14 +131,16 @@ export function updateUserSettings(patch: (settings: Settings) => void): void {
   writeJson(userSettingsPath(), settings);
 }
 
-/** Adds a permission rule to the project's local settings (not meant to be committed). */
-export function addProjectRule(cwd: string, kind: "allow" | "deny", rule: string): void {
-  const path = join(cwd, PROJECT_DIRS[0], "settings.local.json");
-  const settings = readJson<Settings>(path) ?? {};
-  settings.permissions ??= {};
-  const list = (settings.permissions[kind] ??= []);
+/** Saves a permission rule for this folder (and the folders below it), in your own folder. */
+export function addProjectRule(cwd: string, kind: "allow" | "deny", rule: string): string {
+  const path = rulesPath(cwd);
+  const saved = readJson<{ path?: string; permissions?: Settings["permissions"] }>(path) ?? {};
+  saved.path = cwd;
+  saved.permissions ??= {};
+  const list = (saved.permissions[kind] ??= []);
   if (!list.includes(rule)) list.push(rule);
-  writeJson(path, settings);
+  writeJson(path, saved, 0o600);
+  return path;
 }
 
 const keysPath = () => join(home(), "keys.json");

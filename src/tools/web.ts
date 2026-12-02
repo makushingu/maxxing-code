@@ -20,7 +20,20 @@ export const webFetch: Tool<{ url: string }> = {
     }
     if (!/^https?:$/.test(url.protocol)) return { output: "Only http and https URLs are supported.", isError: true };
     try {
-      const response = await fetch(url, { signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(30_000)]), headers: { "user-agent": USER_AGENT, accept: "text/markdown, text/html;q=0.9, */*;q=0.5" }, redirect: "follow" });
+      const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(30_000)]);
+      // redirections are followed by hand: one to another site comes back to the model, whose next fetch is checked
+      // against the permission rules like any other (an allowed domain must not open the door to every other one)
+      let response: Response | undefined;
+      for (let hops = 0; ; hops++) {
+        response = await fetch(url, { signal, headers: { "user-agent": USER_AGENT, accept: "text/markdown, text/html;q=0.9, */*;q=0.5" }, redirect: "manual" });
+        const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
+        if (!location) break;
+        const next = new URL(location, url);
+        if (next.hostname !== url.hostname || !/^https?:$/.test(next.protocol))
+          return { output: `${url} redirects to ${next}, on another site. Fetch that address with web_fetch to follow it.` };
+        if (hops >= 5) return { output: `Too many redirections from ${input.url}.`, isError: true };
+        url = next;
+      }
       const type = response.headers.get("content-type") ?? "";
       if (!response.ok) return { output: `HTTP ${response.status} ${response.statusText} for ${url}`, isError: true };
       if (!/text|json|xml|javascript|markdown/.test(type)) return { output: `Unsupported content type: ${type || "unknown"}`, isError: true };

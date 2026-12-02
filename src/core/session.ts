@@ -115,9 +115,10 @@ export class Session {
     return { messages, entries };
   }
 
-  meta<T>(key: string): T | undefined {
+  /** The last value of a meta entry on the current branch (`everywhere`: in the whole file, e.g. the title). */
+  meta<T>(key: string, everywhere = false): T | undefined {
     let value: T | undefined;
-    for (const entry of this.entries.values()) if (entry.type === "meta" && entry.key === key) value = entry.value as T;
+    for (const entry of everywhere ? this.entries.values() : this.branch()) if (entry.type === "meta" && entry.key === key) value = entry.value as T;
     return value;
   }
 
@@ -136,7 +137,7 @@ export class Session {
   }
 
   title(): string {
-    const named = this.meta<string>("title");
+    const named = this.meta<string>("title", true);
     if (named) return named;
     for (const entry of this.branch())
       if (entry.type === "message" && entry.message.role === "user") {

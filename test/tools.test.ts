@@ -7,6 +7,7 @@ import { edit, read, replaceOnce, write } from "../src/tools/files.ts";
 import { glob, grep } from "../src/tools/search.ts";
 import type { ToolContext } from "../src/tools/types.ts";
 import { bound } from "../src/tools/util.ts";
+import { webFetch } from "../src/tools/web.ts";
 import { tempDir } from "./helpers.ts";
 
 function context(cwd: string, extra: Partial<ToolContext> = {}): ToolContext {
@@ -109,4 +110,25 @@ test("outputs are bounded and the full text stays readable", () => {
   const file = /Full output: (\S+)\]/.exec(tail)![1]!;
   expect(readFileSync(file, "utf8")).toBe(long);
   expect(Buffer.byteLength(bound("x".repeat(200_000), "head", { sessionId: "s", callId: "b" }))).toBeLessThan(1000);
+});
+
+test("edit: a CRLF file stays CRLF, a blank first line keeps the indentation", () => {
+  expect(replaceOnce("a\r\n  b\r\n  c\r\nd\r\n", { old_string: "b\nc", new_string: "B\nC" })).toEqual({ content: "a\r\n  B\r\n  C\r\nd\r\n" });
+  expect(replaceOnce("a\r\nb\r\n", { old_string: "a\nb", new_string: "x" })).toEqual({ content: "x\r\n" });
+  expect(replaceOnce("x\n\n    one\n    two\n", { old_string: "\n  one\n  two", new_string: "\n  ONE\n  TWO" })).toEqual({ content: "x\n\n    ONE\n    TWO\n" });
+});
+
+test("web_fetch: a redirection to another site comes back to the model", async () => {
+  const other = Bun.serve({ port: 0, fetch: () => new Response("secret") });
+  const first = Bun.serve({ port: 0, fetch: (r) => (new URL(r.url).pathname === "/same" ? Response.redirect("/page", 302) : new URL(r.url).pathname === "/page" ? new Response("hello", { headers: { "content-type": "text/plain" } }) : Response.redirect(`http://localhost:${other.port}/`, 302)) });
+  try {
+    const cwd = tempDir();
+    expect((await webFetch.run({ url: `http://127.0.0.1:${first.port}/same` }, context(cwd))).output).toBe("hello");
+    const away = await webFetch.run({ url: `http://127.0.0.1:${first.port}/away` }, context(cwd));
+    expect(away.output).toContain("on another site");
+    expect(away.output).not.toContain("secret");
+  } finally {
+    first.stop(true);
+    other.stop(true);
+  }
 });

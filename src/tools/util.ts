@@ -9,7 +9,7 @@ export const MAX_LINES = 2000;
 export const MAX_BYTES = 50_000;
 
 export const resolvePath = (cwd: string, path: string): string =>
-  path.startsWith("~/") ? join(homedir(), path.slice(2)) : isAbsolute(path) ? path : resolve(cwd, path);
+  path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : isAbsolute(path) ? path : resolve(cwd, path);
 
 /**
  * Keeps a tool output within 2,000 lines and 50 KB. What is cut goes to a file

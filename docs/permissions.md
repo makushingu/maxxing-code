@@ -12,10 +12,16 @@ hold in every mode.
 | `plan` | allowed | refused | refused (read-only allowed) | web fetch asks, MCP tools refused |
 | `bypass` | allowed | allowed | allowed | allowed |
 
-Switch with **Shift+Tab**, `/mode`, `--mode` or the `mode` setting. The status line always shows the current one.
+Switch with **Shift+Tab** (default, accept-edits, plan), `/mode`, `--mode` or the `mode` setting. `bypass` is never
+one key press away: it takes `/mode bypass`, `--mode bypass` or the `mode` setting of your own settings file. The
+status line always shows the current one.
 
-Read-only commands are a short fixed list (`ls`, `cat`, `grep`, `git status`, `git diff`, `git log`…) written
-without redirection; anything else asks.
+Read-only commands are a short fixed list (`ls`, `cat`, `grep`, `git status`, `git diff`, `git log`, `git branch`…)
+written without redirection, and without the options that make them write or run something else (`sort -o`,
+`uniq IN OUT`, `git branch -D`, `git diff --output`, `rg --pre`, `date -s`…); anything else asks.
+
+Paths are checked where the tools really go: `~/` is your home folder, and symbolic links are followed (a link
+inside the project that points outside is outside for accept-edits and for the rules).
 
 **Plan mode**: the agent can only read. It investigates, then presents a plan; you approve it (and choose whether
 edits will ask) or send it back with a comment. Nothing is changed before that.
@@ -50,16 +56,24 @@ Order: **deny** wins, then **ask**, then **allow**, then the mode.
 
 A compound command (`a && b`, `a | b`, `a; b`) is allowed only when every part is allowed or read-only, and denied
 as soon as one part is denied. A command that hides another one (`$(...)`, backticks) is never allowed by a prefix
-rule: it asks.
+rule: it asks. Deny rules are read generously: `Bash(git push:*)` also refuses `sudo git push`,
+`env A=1 git push`, `echo $(git push)` and `bash -c "git push"`.
 
-"Yes, and always allow…" in the terminal writes the rule to `.maxxing/settings.local.json` in the project.
-`/permissions` shows the rules in force; `--allow` and `--deny` add rules for one run.
+"Yes, and always allow…" in the terminal, and `/permissions allow|deny RULE`, save the rule for this folder (and
+the folders below it) in your own folder, `~/.maxxing-code/rules/`, not in the project: a repository cannot ship
+it. A deny rule added with `/permissions` applies at once. `/permissions` shows the rules in force; `--allow` and
+`--deny` add rules for one run.
 
 ## Where rules come from
 
-`~/.maxxing-code/settings.json`, then for every folder from the root down to the working directory:
-`.claude/settings.json`, `.claude/settings.local.json`, `.maxxing/settings.json`, `.maxxing/settings.local.json`.
-The lists add up.
+`~/.maxxing-code/settings.json`, the rules you accepted for the folder or one of its parents, then for every
+folder from the root down to the working directory: `.claude/settings.json`, `.claude/settings.local.json`,
+`.maxxing/settings.json`, `.maxxing/settings.local.json`. The lists add up.
+
+A project's files can only make things stricter. Their `deny` and `ask` rules always apply; their `allow` rules
+apply only once you have trusted the folder (the terminal asks once, showing them, like for its MCP servers).
+They cannot set `bypass`, turn the sandbox off, declare `providers` or `trustedFolders`. The files in your home
+folder itself (`~/.claude/settings.json`…) are yours: their allow rules apply everywhere.
 
 ## Non-interactive runs
 
@@ -79,5 +93,6 @@ which follow the rules above.
 They are a guard against mistakes, not a security boundary against a hostile model or a hostile repository. For
 untrusted code, run Maxxing Code in a container or a virtual machine.
 
-Files of a project that start programs (MCP servers declared in `.mcp.json` or in the project's settings) are not
-started until you have trusted the folder, once, in the terminal.
+Files of a project that start programs (MCP servers declared in `.mcp.json` or in the project's settings) or that
+allow things without asking (allow rules) are not used until you have trusted the folder, once, in the terminal.
+Trusted folders are read from your own settings only.

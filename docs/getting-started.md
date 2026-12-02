@@ -51,7 +51,7 @@ it asks before changing a file or running a command:
 | Alt+Enter | while it works: queue a message for when it has finished |
 | Shift+Enter, Ctrl+J | new line |
 | Esc | interrupt the work in progress (messages that were waiting go back to the editor) |
-| Shift+Tab | next permission mode: default → accept-edits → plan → bypass |
+| Shift+Tab | next permission mode: default → accept-edits → plan (bypass only with `/mode bypass` or `--mode bypass`) |
 | Ctrl+O | show or hide the full output of tools |
 | Ctrl+C | interrupt, or clear the line, or leave (twice) |
 | Ctrl+D | leave |

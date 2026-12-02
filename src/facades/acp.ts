@@ -25,7 +25,7 @@ const MODE_INFO: Record<PermissionMode, [name: string, description: string]> = {
 };
 const KINDS: Record<string, acp.ToolKind> = { read: "read", write: "edit", edit: "edit", bash: "execute", grep: "search", glob: "search", web_fetch: "fetch", web_search: "fetch", todo: "think", task: "think", exit_plan: "switch_mode" };
 
-type Live = { agent: Agent; hub: McpHub; cwd: string };
+export type Live = { agent: Agent; hub: McpHub; cwd: string };
 type Meta = { model?: string; effort?: Effort; mode?: PermissionMode } | undefined;
 
 const text = (value: string): acp.ContentBlock => ({ type: "text", text: value });
@@ -48,8 +48,8 @@ function toInput(blocks: acp.ContentBlock[]): UserInput {
   return { text: parts.join("\n"), images: images.length ? images : undefined };
 }
 
-export function createAcpApp(extra: Partial<AgentOptions> = {}): acp.AgentApp {
-  const sessions = new Map<string, Live>();
+/** `sessions`: the live sessions, given by the caller so that it can close them when the client leaves. */
+export function createAcpApp(extra: Partial<AgentOptions> = {}, sessions = new Map<string, Live>()): acp.AgentApp {
   const get = (id: string): Live => {
     const live = sessions.get(id);
     if (!live) throw acp.RequestError.invalidParams(undefined, `Unknown session ${id}`);
@@ -207,7 +207,7 @@ export function createAcpApp(extra: Partial<AgentOptions> = {}): acp.AgentApp {
       const input = toInput(params.prompt);
       const slash = /^\/([\w:-]+)\s*([\s\S]*)$/.exec(input.text.trim());
       if (slash?.[1] === "compact" || slash?.[1] === "undo") {
-        const message = slash[1] === "compact" ? ((await agent.compact(undefined, slash[2] || undefined, true)) ? "Conversation compacted." : "Nothing to compact yet.") : (agent.undo()?.map((f) => `Restored ${f}`).join("\n") ?? "Nothing to undo.");
+        const message = agent.busy ? `Wait for the current turn to finish (or cancel it) before /${slash[1]}.` : slash[1] === "compact" ? ((await agent.compact(undefined, slash[2] || undefined, true)) ? "Conversation compacted." : "Nothing to compact yet.") : (agent.undo()?.map((f) => `Restored ${f}`).join("\n") ?? "Nothing to undo.");
         await client.notify(acp.CLIENT_METHODS.session_update, { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: text(message) } });
         return { stopReason: "end_turn" };
       }
@@ -229,7 +229,11 @@ export async function runAcp(): Promise<number> {
   // stdout carries the protocol: nothing else may be written to it
   console.log = console.error;
   const stream = acp.ndJsonStream(Writable.toWeb(process.stdout) as WritableStream<Uint8Array>, Readable.toWeb(process.stdin) as unknown as ReadableStream<Uint8Array>);
-  const connection = createAcpApp().connect(stream);
+  const sessions = new Map<string, Live>();
+  const connection = createAcpApp({}, sessions).connect(stream);
   await connection.closed;
+  // the client is gone: stop what runs and the MCP servers started for it
+  for (const live of sessions.values()) live.agent.interrupt();
+  await Promise.all([...sessions.values()].map((live) => live.hub.close()));
   return 0;
 }

@@ -40,6 +40,8 @@ export type AgentOptions = {
   onlyTools?: string[];
   maxSteps?: number;
   retryDelayMs?: number;
+  /** Set for a sub-agent: records a file before it changes, in the checkpoint of the parent's turn. */
+  beforeChange?: (path: string) => void;
 };
 
 const MAX_ATTEMPTS = 3;
@@ -81,6 +83,8 @@ export class Agent {
   private askLock: Promise<unknown> = Promise.resolve();
   private prepared: { firstKeptId: string; summary: Promise<string>; controller: AbortController } | undefined;
   private readonly fileTimes = new Map<string, number>();
+  /** What the sub-agents of the running turn spent. */
+  private subSpent = { usage: emptyUsage(), cost: 0 };
 
   constructor(private readonly options: AgentOptions) {
     this.cwd = options.cwd;
@@ -167,6 +171,7 @@ export class Agent {
     let lastCalls = "";
     let repeats = 0;
     this.checkpoints.begin(this.session.leaf);
+    this.subSpent = { usage: emptyUsage(), cost: 0 };
     this.emit({ type: "turn_start" });
     this.pushUser(input, "prompt");
     try {
@@ -213,6 +218,9 @@ export class Agent {
       this.busy = false;
       this.abort = undefined;
     }
+    // what sub-agents spent belongs to the turn that started them
+    add(usage, this.subSpent.usage);
+    cost += this.subSpent.cost;
     this.emit({ type: "turn_end", reason, error, usage, cost });
     return { reason, text, error, usage, cost };
   }
@@ -359,7 +367,7 @@ export class Agent {
       settings: this.options.settings,
       host: this.options.host,
       update: (output) => this.emit({ type: "tool_update", id: call.id, output }),
-      beforeChange: (path) => this.checkpoints.record(path),
+      beforeChange: (path) => (this.options.beforeChange ? this.options.beforeChange(path) : this.checkpoints.record(path)),
       fileTimes: this.fileTimes,
       setTodos: (todos) => {
         this.todos = todos;
@@ -388,12 +396,16 @@ export class Agent {
       subAgent: type?.body ?? "",
       onlyTools: type?.meta.tools ? type.meta.tools.split(",").map((t) => t.trim().toLowerCase()) : undefined,
       maxSteps: 100,
+      // its file changes are undone with the turn that started it
+      beforeChange: (path) => (this.options.beforeChange ? this.options.beforeChange(path) : this.checkpoints.record(path)),
       onEvent: (event) => this.emit({ type: "subagent", callId, event }),
     });
     const stop = () => child.interrupt();
     signal.addEventListener("abort", stop, { once: true });
     try {
       const result = await child.prompt({ text: request.prompt });
+      add(this.subSpent.usage, result.usage);
+      this.subSpent.cost += result.cost;
       this.session.append({ type: "meta", key: "subagent", value: { description: request.description, cost: result.cost, usage: result.usage } });
       if (result.reason === "error") throw new Error(result.error ?? "the sub-agent failed");
       if (result.reason === "interrupted") throw new Error("the sub-agent was interrupted");
@@ -469,11 +481,21 @@ export class Agent {
 
   /** Undoes the last turn that changed files: restores them and moves the session back before that turn. */
   undo(): string[] | undefined {
+    if (this.busy) throw new Error("Wait for the current work to finish (or interrupt it) before undoing.");
     const result = this.checkpoints.undo();
     if (!result) return undefined;
-    this.session.moveTo(result.entryId);
-    this.contextTokens = estimateTokens(this.session.context().messages);
+    this.moveTo(result.entryId);
     return result.restored;
+  }
+
+  /** Continues the conversation from an earlier entry; the task list and context follow the branch. */
+  moveTo(entryId: string | null): void {
+    this.session.moveTo(entryId);
+    this.prepared?.controller.abort();
+    this.prepared = undefined;
+    this.todos = this.session.meta<Todo[]>("todos") ?? [];
+    this.contextTokens = estimateTokens(this.session.context().messages);
+    this.emit({ type: "todos", todos: this.todos });
   }
 }
 

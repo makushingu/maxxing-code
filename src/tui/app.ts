@@ -31,7 +31,7 @@ const HELP = `Keys
   Alt+Enter        while it works: queue a message for when it has finished
   Shift+Enter      new line (also Ctrl+J)
   Esc              interrupt the work in progress
-  Shift+Tab        next permission mode (default → accept-edits → plan → bypass)
+  Shift+Tab        next permission mode (default → accept-edits → plan; bypass only with /mode)
   Ctrl+V           paste the image of the clipboard (a dropped image file works too)
   Ctrl+O           show or hide full tool outputs
   Ctrl+C           interrupt, clear the line, or leave (twice)
@@ -112,20 +112,29 @@ class App implements Host {
     this.editor.setAutocompleteProvider(new CombinedAutocompleteProvider(commands, this.options.cwd, Bun.which("fd") ?? Bun.which("fdfind")));
   }
 
-  /** MCP servers of the user start at once; those a project declares, only when the folder is trusted. */
+  /**
+   * MCP servers of the user start at once; those a project declares, and the allow rules written in its files,
+   * only once the folder is trusted.
+   */
   private async connectMcp(): Promise<void> {
     const servers = { ...this.settings.mcpServers };
     const fromProject = this.settings.projectMcpServers ?? {};
-    if (Object.keys(fromProject).length) {
+    const rules = this.settings.projectAllow ?? [];
+    if (Object.keys(fromProject).length || rules.length) {
       let trusted = isTrusted(this.settings, this.options.cwd);
       if (!trusted) {
-        const list = Object.entries(fromProject).map(([name, s]) => `  ${name}: ${s.url ?? [s.command, ...(s.args ?? [])].join(" ")}`).join("\n");
-        const answer = await this.choose("This folder declares MCP servers", note(`They run commands on this machine:\n${list}`, theme.text), [
-          { value: "yes", label: "Trust this folder", description: "start them now and next time" },
+        const parts: string[] = [];
+        if (Object.keys(fromProject).length) parts.push(`MCP servers (they run commands on this machine):\n${Object.entries(fromProject).map(([name, s]) => `  ${name}: ${s.url ?? [s.command, ...(s.args ?? [])].join(" ")}`).join("\n")}`);
+        if (rules.length) parts.push(`Permission rules (allowed without asking):\n${rules.map((r) => `  ${r}`).join("\n")}`);
+        const answer = await this.choose("This folder asks for more rights", note(parts.join("\n\n"), theme.text), [
+          { value: "yes", label: "Trust this folder", description: "now and next time" },
           { value: "no", label: "Not now", description: "continue without them" },
         ]);
         trusted = answer === "yes";
-        if (trusted) updateUserSettings((s) => (s.trustedFolders = [...(s.trustedFolders ?? []), this.options.cwd]));
+        if (trusted) {
+          updateUserSettings((s) => (s.trustedFolders = [...(s.trustedFolders ?? []), this.options.cwd]));
+          this.settings.trustedFolders = [...(this.settings.trustedFolders ?? []), this.options.cwd];
+        }
       }
       if (trusted) Object.assign(servers, fromProject);
     }
@@ -365,7 +374,9 @@ class App implements Host {
     if (matchesKey(data, "escape") && this.agent?.busy && !this.editor.isShowingAutocomplete()) return this.agent.interrupt(), { consume: true };
     if (matchesKey(data, "ctrl+d") && !this.editor.getText()) return this.exit(0), { consume: true };
     if (matchesKey(data, "shift+tab") && this.agent) {
-      this.agent.setMode(MODES[(MODES.indexOf(this.agent.mode) + 1) % MODES.length]!);
+      // bypass is never one key press away: it takes /mode bypass or --mode bypass
+      const cycle: PermissionMode[] = MODES.filter((m) => m !== "bypass");
+      this.agent.setMode(cycle[(cycle.indexOf(this.agent.mode) + 1) % cycle.length]!);
       return this.refresh(), { consume: true };
     }
     if (matchesKey(data, "ctrl+v")) {
@@ -558,12 +569,14 @@ class App implements Host {
     permissions: ["Show the rules, or add one: /permissions allow Bash(npm test:*)", (args) => {
       const [kind, ...rule] = args.split(/\s+/);
       if ((kind === "allow" || kind === "deny") && rule.length) {
-        addProjectRule(this.options.cwd, kind, rule.join(" "));
+        const path = addProjectRule(this.options.cwd, kind, rule.join(" "));
         if (kind === "allow") this.agent.permissions.allowForSession(rule.join(" "));
-        return this.say(`Rule added to .maxxing/settings.local.json: ${kind} ${rule.join(" ")}${kind === "deny" ? " (applies from the next session)" : ""}`);
+        else this.agent.permissions.denyForSession(rule.join(" "));
+        return this.say(`Rule added for this folder (${path.replace(homedir(), "~")}): ${kind} ${rule.join(" ")}`);
       }
       const p = this.settings.permissions ?? {};
-      this.say(`Mode: ${this.agent.mode}\nAllow: ${p.allow?.join(", ") || "none"}\nAsk:   ${p.ask?.join(", ") || "none"}\nDeny:  ${p.deny?.join(", ") || "none"}\n\nAdd one: /permissions allow Bash(npm test:*)   ·   /permissions deny Read(.env)`, theme.text);
+      const waiting = !isTrusted(this.settings, this.options.cwd) && this.settings.projectAllow?.length ? `\nNot applied (folder not trusted): ${this.settings.projectAllow.join(", ")}` : "";
+      this.say(`Mode: ${this.agent.mode}${waiting}\nAllow: ${p.allow?.join(", ") || "none"}\nAsk:   ${p.ask?.join(", ") || "none"}\nDeny:  ${p.deny?.join(", ") || "none"}\n\nAdd one: /permissions allow Bash(npm test:*)   ·   /permissions deny Read(.env)`, theme.text);
     }],
     keys: ["API keys: /keys, /keys set NAME", async (args) => {
       const [action, keyName] = args.split(/\s+/);
@@ -593,7 +606,7 @@ class App implements Host {
       const id = await this.filter("Continue from before which message?", turns.map((e) => ({ value: e.id, label: textOf(e).replace(/\s+/g, " ").slice(0, 90) })).reverse());
       const entry = turns.find((e) => e.id === id);
       if (!entry) return;
-      this.agent.session.moveTo(entry.parentId);
+      this.agent.moveTo(entry.parentId);
       this.reset();
       this.replay();
       this.editor.setText(textOf(entry));

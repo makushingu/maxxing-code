@@ -14,7 +14,8 @@ Everything lives in plain files. Nothing is required: without any of them, Maxxi
 | `~/.maxxing-code/catalog.json` | the model catalog, after `models --refresh` |
 | `<project>/MAXXING.md` (also `CLAUDE.md`, `AGENTS.md`) | the project's instructions |
 | `<project>/.maxxing/settings.json` | the project's settings, shared with the team |
-| `<project>/.maxxing/settings.local.json` | yours for this project (rules you accepted); keep it out of version control |
+| `<project>/.maxxing/settings.local.json` | the project's settings on this machine; keep it out of version control |
+| `~/.maxxing-code/rules/` | the permission rules you accepted for a folder ("always allow", `/permissions`) |
 | `<project>/.maxxing/skills/`, `commands/`, `agents/` | the project's skills, commands and sub-agent types |
 | `<project>/.mcp.json` | the project's MCP servers |
 
@@ -45,13 +46,18 @@ Everything lives in plain files. Nothing is required: without any of them, Maxxi
 | `permissions` | `allow`, `ask`, `deny` rule lists | [Permissions](permissions.md) |
 | `providers` | custom endpoints: `protocol`, `baseURL`, `apiKeyEnv`, `name` | [Models](models.md) |
 | `mcpServers` | `command` + `args` + `env`, or `url` + `headers` | [MCP](mcp.md) |
-| `trustedFolders` | folders whose MCP servers may start (written when you trust one) | [MCP](mcp.md) |
+| `trustedFolders` | folders whose MCP servers and allow rules are used (written when you trust one; your settings only) | [MCP](mcp.md) |
 
 Settings files are merged in this order, later ones winning: user, then for each folder from the root down to the
 working directory `.claude/settings.json`, `.claude/settings.local.json`, `.maxxing/settings.json`,
 `.maxxing/settings.local.json`. Permission lists add up instead of replacing each other. Command-line options win
 over settings. From a `.claude` folder only the permission rules and the MCP servers are read: its model and its
 other choices belong to another tool.
+
+A project's settings files may set `model`, `smallModel`, `effort`, `theme`, `mode` (not `bypass`), `"sandbox": true`,
+permission rules and MCP servers. Their allow rules and MCP servers wait until you trust the folder. `providers`,
+`trustedFolders`, `bypass` and turning the sandbox off are read from your own settings only: a repository you open
+must not choose where your keys go or what runs without asking.
 
 ## Environment variables
 

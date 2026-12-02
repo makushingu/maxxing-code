@@ -2,9 +2,10 @@
 // already uses: `Bash(git push:*)`, `Read(.env)`, `Edit(src/**)`,
 // `WebFetch(domain:example.com)`, `mcp__server__tool`. Deny rules apply in
 // every mode, bypass included.
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, relative, resolve } from "node:path";
-import type { PermissionMode, Settings } from "./config.ts";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { type PermissionMode, type Settings, isTrusted } from "./config.ts";
 
 /** What a tool call is about to do, as declared by the tool itself. */
 export type Access = {
@@ -75,8 +76,29 @@ function matchBash(spec: string, command: string): boolean {
   return cmd === spec;
 }
 
+/** A path as the tools read it: `~/` is the home folder, a relative path starts at cwd. */
+export const absolutePath = (cwd: string, path: string): string => (path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : resolve(cwd, path));
+
+/** The real place of a path, through symbolic links, even when the file does not exist yet. */
+export function realPath(path: string): string {
+  let rest = "";
+  for (let dir = path; ; dir = dirname(dir)) {
+    try {
+      return join(realpathSync(dir), rest);
+    } catch {
+      if (dirname(dir) === dir) return path;
+      rest = rest ? join(basename(dir), rest) : basename(dir);
+    }
+  }
+}
+
 function matchPath(spec: string, target: string, cwd: string): boolean {
-  const abs = resolve(cwd, target);
+  const abs = absolutePath(cwd, target);
+  const real = realPath(abs);
+  return matchOnePath(spec, abs, cwd) || (real !== abs && matchOnePath(spec, real, cwd));
+}
+
+function matchOnePath(spec: string, abs: string, cwd: string): boolean {
   let pattern = spec;
   if (pattern.startsWith("//")) pattern = pattern.slice(1);
   else if (pattern.startsWith("~/")) pattern = resolve(homedir(), pattern.slice(2));
@@ -112,12 +134,98 @@ function matches(rule: Rule, access: Access, cwd: string, toolName: string): boo
   return rule.spec === access.target;
 }
 
-// Commands that only read, when written without redirection. Kept short on purpose.
-const READ_ONLY = /^(ls|pwd|cat|head|tail|wc|grep|rg|which|date|stat|file|du|df|tree|sort|uniq|cut|echo|true|whoami|uname|basename|dirname|realpath|git (status|diff|log|show|branch|rev-parse|remote -v|ls-files|blame|describe|tag -l|stash list))( |$)/;
+/** The words of a simple command, quotes removed (enough to look at its options). */
+function words(command: string): string[] {
+  return [...command.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|((?:\\.|[^\s"'\\])+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!.replace(/\\(.)/g, "$1"));
+}
+
+const opt = (args: string[], ...names: string[]) => args.some((a) => names.some((n) => (n.startsWith("--") ? a === n || a.startsWith(`${n}=`) : a === n || (n.length === 2 && /^-[a-zA-Z]+$/.test(a) && !a.startsWith("--") && a.includes(n[1]!)))));
+const positional = (args: string[]) => args.filter((a) => !a.startsWith("-"));
+const GIT_BRANCH_LIST = new Set(["-a", "-r", "-v", "-vv", "--all", "--remotes", "--verbose", "--list", "-l", "--show-current", "--no-color"]);
+
+/**
+ * Commands that only read, when written without redirection. Kept short on purpose; each entry says which
+ * of its uses would write or run something else (`sort -o`, `git branch -D`, `rg --pre`…).
+ */
+const READ_ONLY: Record<string, (args: string[]) => boolean> = {
+  ls: () => true,
+  pwd: () => true,
+  cat: () => true,
+  head: () => true,
+  tail: () => true,
+  wc: () => true,
+  grep: () => true,
+  rg: (a) => !opt(a, "--pre", "--pre-glob"),
+  which: () => true,
+  date: (a) => !opt(a, "-s", "--set") && !positional(a).some((w) => /^\d/.test(w)),
+  stat: () => true,
+  file: (a) => !opt(a, "-C", "--compile"),
+  du: () => true,
+  df: () => true,
+  tree: (a) => !opt(a, "-o", "-R"),
+  sort: (a) => !opt(a, "-o", "--output", "--compress-program"),
+  uniq: (a) => positional(a).length <= 1,
+  cut: () => true,
+  echo: () => true,
+  true: () => true,
+  whoami: () => true,
+  uname: () => true,
+  basename: () => true,
+  dirname: () => true,
+  realpath: () => true,
+};
+const READ_ONLY_GIT: Record<string, (args: string[]) => boolean> = {
+  status: () => true,
+  diff: (a) => !opt(a, "--output", "--ext-diff"),
+  log: (a) => !opt(a, "--output", "--ext-diff"),
+  show: (a) => !opt(a, "--output", "--ext-diff"),
+  branch: (a) => a.every((w) => GIT_BRANCH_LIST.has(w)),
+  "rev-parse": () => true,
+  remote: (a) => a.length === 0 || (a.length === 1 && a[0] === "-v"),
+  "ls-files": () => true,
+  blame: () => true,
+  describe: () => true,
+  tag: (a) => a.length > 0 && (a[0] === "-l" || a[0] === "--list") && !opt(a.slice(1), "-d", "--delete", "-f", "--force", "-a", "-s", "-m", "-F"),
+  stash: (a) => a.length === 1 && a[0] === "list",
+};
+
+function readOnlyPart(part: string): boolean {
+  if (/[<>]/.test(part.replace(/(["'])(?:\\.|(?!\1).)*\1/g, ""))) return false;
+  const [name, ...args] = words(part);
+  if (!name) return false;
+  if (name === "git") {
+    const [sub, ...rest] = args;
+    return !!sub && Object.hasOwn(READ_ONLY_GIT, sub) && READ_ONLY_GIT[sub]!(rest);
+  }
+  return Object.hasOwn(READ_ONLY, name) && READ_ONLY[name]!(args);
+}
+
 export const isReadOnlyCommand = (command: string): boolean => {
   const { parts, complex } = splitCommand(command);
-  return !complex && parts.length > 0 && parts.every((p) => READ_ONLY.test(p) && !/[<>]/.test(p.replace(/(["'])(?:\\.|(?!\1).)*\1/g, "")));
+  return !complex && parts.length > 0 && parts.every(readOnlyPart);
 };
+
+/** Programs that run the command written after them: `sudo git push` is still `git push` for a deny rule. */
+const WRAPPERS = /^(?:(?:sudo|doas|env|command|exec|nohup|nice|time|timeout\s+\S+|xargs|builtin)(?:\s+-{1,2}[\w-]+(?:=\S+)?)*\s+)+/;
+const stripWrappers = (command: string) => {
+  let cmd = stripEnv(command.trim());
+  for (let previous = ""; previous !== cmd; ) cmd = stripEnv((previous = cmd).replace(WRAPPERS, ""));
+  return cmd;
+};
+
+/**
+ * Deny rules are read generously: a denied command found anywhere in the line (inside `$(...)`, `bash -c "..."`,
+ * `eval`, after `sudo`) is denied. Refusing too much is safe; letting it through is not.
+ */
+function deniedBash(spec: string, command: string): boolean {
+  const { parts, complex } = splitCommand(command);
+  if ([command, ...parts].some((p) => matchBash(spec, p) || matchBash(spec, stripWrappers(p)))) return true;
+  // a command that runs another one written as text: look for the denied one anywhere in it
+  if (!complex && !/(^|[\s;&|(])(eval|source|\.|(ba|z|da|k)?sh|xargs|find|parallel|watch)\s/.test(command)) return false;
+  if (!spec.endsWith(":*") || spec.slice(0, -2).includes("*")) return false;
+  const prefix = spec.slice(0, -2).trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  return new RegExp(`(^|[\\s;&|(\`'"$])${prefix}($|[\\s;&|)\`'"])`).test(command);
+}
 
 export class Permissions {
   private allow: Rule[];
@@ -130,7 +238,8 @@ export class Permissions {
     settings: Settings,
     public mode: PermissionMode = settings.mode ?? "default",
   ) {
-    this.allow = (settings.permissions?.allow ?? []).map(parseRule);
+    // allow rules written in the project's files count only once you have trusted the folder
+    this.allow = [...(settings.permissions?.allow ?? []), ...(isTrusted(settings, cwd) ? (settings.projectAllow ?? []) : [])].map(parseRule);
     this.deny = (settings.permissions?.deny ?? []).map(parseRule);
     this.ask = (settings.permissions?.ask ?? []).map(parseRule);
   }
@@ -140,11 +249,21 @@ export class Permissions {
     this.session.push(parseRule(rule));
   }
 
+  /** A deny rule added during the session: it applies at once. */
+  denyForSession(rule: string): void {
+    this.deny.push(parseRule(rule));
+  }
+
   private find(rules: Rule[], access: Access, toolName: string): Rule | undefined {
     if (access.rule === "Bash" && access.target) {
-      // a compound command matches a rule when one of its parts does
-      const { parts } = splitCommand(access.target);
-      return rules.find((r) => matches(r, access, this.cwd, toolName) || parts.some((p) => matches(r, { ...access, target: p }, this.cwd, toolName)));
+      const command = access.target;
+      // a compound command matches a rule when one of its parts does; deny rules also look inside
+      const { parts } = splitCommand(command);
+      return rules.find((r) =>
+        rules === this.deny && (r.name === "Bash" || r.name === toolName) && r.spec !== undefined
+          ? deniedBash(r.spec, command)
+          : matches(r, access, this.cwd, toolName) || parts.some((p) => matches(r, { ...access, target: p }, this.cwd, toolName)),
+      );
     }
     return rules.find((r) => matches(r, access, this.cwd, toolName));
   }
@@ -187,9 +306,14 @@ export class Permissions {
     return { behavior: "ask", reason: `${this.mode} mode`, suggestion: this.suggest(access, toolName) };
   }
 
+  /** Inside the working directory, for real: `~/` is expanded and symbolic links are followed. */
   inside(path: string): boolean {
-    const rel = relative(this.cwd, resolve(this.cwd, path));
-    return !rel.startsWith("..") && !isAbsolute(rel);
+    const within = (root: string, target: string) => {
+      const rel = relative(root, target);
+      return rel !== ".." && !rel.startsWith(`..${"/"}`) && !isAbsolute(rel);
+    };
+    const abs = absolutePath(this.cwd, path);
+    return within(this.cwd, abs) && within(realPath(this.cwd), realPath(abs));
   }
 
   /** The rule offered behind "always allow". */

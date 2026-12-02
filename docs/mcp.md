@@ -51,7 +51,8 @@ For a project, shared with the team: `.mcp.json` at its root (the format other c
 A server declared by a project is a program that the project asks to run on your machine. The first time you start
 Maxxing Code in such a folder, it shows the commands and asks whether you trust the folder. Until you do, those
 servers are not started (non-interactive runs say so on stderr). Servers of your own settings start without
-asking.
+asking. The same question covers the allow rules written in the project's files. Only your own settings say which
+folders are trusted: a project cannot declare itself trusted.
 
 ## Using the tools
 

@@ -87,6 +87,16 @@ type Replacement = { old_string: string; new_string: string; replace_all?: boole
 
 /** Exact replacement first; if the text is not found, a second try that ignores indentation and trailing spaces. */
 export function replaceOnce(content: string, edit: Replacement): { content: string } | { error: string } {
+  // a file written with CRLF line ends is edited as LF and written back with CRLF: models write "\n"
+  if (content.includes("\r\n") && !/(^|[^\r])\n/.test(content)) {
+    const lf = (text: string) => text.replace(/\r\n/g, "\n");
+    const result = replaceLf(lf(content), { ...edit, old_string: lf(edit.old_string), new_string: lf(edit.new_string) });
+    return "content" in result ? { content: result.content.replace(/\n/g, "\r\n") } : result;
+  }
+  return replaceLf(content, edit);
+}
+
+function replaceLf(content: string, edit: Replacement): { content: string } | { error: string } {
   const { old_string: from, new_string: to } = edit;
   if (from === to) return { error: "old_string and new_string are identical." };
   if (from === "") return { error: "old_string is empty. Use write to create a file." };
@@ -101,9 +111,15 @@ export function replaceOnce(content: string, edit: Replacement): { content: stri
   if (hits.length === 1) {
     const at = hits[0]!;
     // keep the file's indentation when the replacement was written with another one
-    const fileIndent = /^\s*/.exec(lines[at]!)![0];
-    const givenIndent = /^\s*/.exec(from)![0];
-    const body = to.replace(/\n$/, "").split("\n").map((l) => (l.startsWith(givenIndent) ? fileIndent + l.slice(givenIndent.length) : l));
+    const firstLine = wanted.findIndex((w) => w !== "");
+    const fileIndent = /^[ \t]*/.exec(lines[at + Math.max(0, firstLine)]!)![0];
+    const givenIndent = /^[ \t]*/.exec(from.replace(/^(?:[ \t]*\r?\n)+/, ""))![0];
+    const cr = lines[at]!.endsWith("\r") ? "\r" : "";
+    const body = to
+      .replace(/\n$/, "")
+      .split("\n")
+      .map((l) => (l.startsWith(givenIndent) ? fileIndent + l.slice(givenIndent.length) : l))
+      .map((l) => (cr && !l.endsWith("\r") ? l + cr : l));
     lines.splice(at, wanted.length, ...body);
     return { content: lines.join("\n") };
   }
