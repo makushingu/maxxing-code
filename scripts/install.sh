@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the maxxing-code binary for this machine into ~/.local/bin (or $MAXXING_CODE_INSTALL_DIR).
 # Usage: curl -fsSL https://maxxing-code.com/install | sh
-# A specific version: ... | VERSION=0.4.0 sh
+# A specific version: ... | VERSION=0.4.1 sh
 set -eu
 
 REPO="makushingu/maxxing-code"
@@ -27,16 +27,24 @@ else
   base="https://github.com/$REPO/releases/latest/download"
 fi
 
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "$(tput cols 2>/dev/null || echo 80)" -ge 62 ]; then
+cols="$(tput cols 2>/dev/null || echo 80)"
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "$cols" -ge 62 ]; then
+  # the mascot beside the letters when there is room for both
+  if [ "$cols" -ge 84 ]; then
+    p1='   ███████████      '; p2='▄▄▄██▄█████▄██▄▄▄   '; p3='▀▀▀███████████▀▀▀   '
+    p4='   ███████████      '; p5='   ██▀██▀██▀██      '; p6='   ▀▀ ▀▀ ▀▀ ▀▀      '
+  else
+    p1=''; p2=''; p3=''; p4=''; p5=''; p6=''
+  fi
   c() { printf '  \033[38;5;%sm%s\033[0m\n' "$1" "$2"; }
   echo
-  c 27 '███╗   ███╗ █████╗ ██╗  ██╗██╗  ██╗██╗███╗   ██╗ ██████╗ '
-  c 33 '████╗ ████║██╔══██╗╚██╗██╔╝╚██╗██╔╝██║████╗  ██║██╔════╝ '
-  c 39 '██╔████╔██║███████║ ╚███╔╝  ╚███╔╝ ██║██╔██╗ ██║██║  ███╗'
-  c 45 '██║╚██╔╝██║██╔══██║ ██╔██╗  ██╔██╗ ██║██║╚██╗██║██║   ██║'
-  c 51 '██║ ╚═╝ ██║██║  ██║██╔╝ ██╗██╔╝ ██╗██║██║ ╚████║╚██████╔╝'
-  c 87 '╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝ ╚═════╝ '
-  printf '  \033[1;38;5;51mC O D E\033[0m  \033[2mA coding agent for your terminal, with any API key\033[0m\n\n'
+  c 27 "$p1"'███╗   ███╗ █████╗ ██╗  ██╗██╗  ██╗██╗███╗   ██╗ ██████╗ '
+  c 33 "$p2"'████╗ ████║██╔══██╗╚██╗██╔╝╚██╗██╔╝██║████╗  ██║██╔════╝ '
+  c 39 "$p3"'██╔████╔██║███████║ ╚███╔╝  ╚███╔╝ ██║██╔██╗ ██║██║  ███╗'
+  c 45 "$p4"'██║╚██╔╝██║██╔══██║ ██╔██╗  ██╔██╗ ██║██║╚██╗██║██║   ██║'
+  c 51 "$p5"'██║ ╚═╝ ██║██║  ██║██╔╝ ██╗██╔╝ ██╗██║██║ ╚████║╚██████╔╝'
+  c 87 "$p6"'╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝ ╚═════╝ '
+  printf '  %s\033[1;38;5;51mC O D E\033[0m  \033[2mA coding agent for your terminal, with any API key\033[0m\n\n' "${p1:+                    }"
 else
   printf '\n  MAXXING CODE\n\n'
 fi

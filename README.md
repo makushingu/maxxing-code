@@ -1,3 +1,5 @@
+<p align="center"><a href="https://maxxing-code.com"><img src="docs/assets/banner.jpg" alt="Maxxing Code: a coding agent for your terminal, with any API key" width="100%"></a></p>
+
 # Maxxing Code
 
 [![Release](https://img.shields.io/github/v/release/makushingu/maxxing-code)](https://github.com/makushingu/maxxing-code/releases/latest)

@@ -71,14 +71,32 @@ const BIG = [
   "██║ ╚═╝ ██║██║  ██║██╔╝ ██╗██╔╝ ██╗██║██║ ╚████║╚██████╔╝",
   "╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝ ╚═════╝ ",
 ];
+// The mascot, in half blocks: six lines, as tall as the letters.
+const PET = [
+  "   ███████████   ",
+  "▄▄▄██▄█████▄██▄▄▄",
+  "▀▀▀███████████▀▀▀",
+  "   ███████████   ",
+  "   ██▀██▀██▀██   ",
+  "   ▀▀ ▀▀ ▀▀ ▀▀   ",
+];
 const GLOW = "#22d3ee";
 const mix = (a: string, b: string, t: number) => `#${[1, 3, 5].map((i) => Math.round(Number.parseInt(a.slice(i, i + 2), 16) * (1 - t) + Number.parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("")}`;
 
-/** The start screen: large letters shaded from the accent color when the terminal is wide enough, the name otherwise. */
+/** The start screen: the mascot beside the large letters when the terminal is wide enough, beside the name when it
+ *  is not, the name alone in a very narrow one. Shaded from the accent color. */
 export function banner(width: number, details: string[] = []): string[] {
   const accent = (PALETTES[theme.name] ?? PALETTES.harness!).accent;
-  const big = width >= BIG[0]!.length + 4;
-  const art = big ? BIG.map((line, i) => fg(mix(accent, GLOW, i / (BIG.length - 1)))(line)) : [theme.accent(theme.bold("MAXXING CODE"))];
-  const title = big ? [`${theme.bold(fg(GLOW)("C O D E"))}  ${theme.dim("A coding agent for your terminal, with any API key")}`] : [];
-  return ["", ...art, ...title, "", ...details.map((d) => theme.dim(d)), ""].map((line) => `  ${line}`);
+  const shade = (lines: string[]) => lines.map((line, i) => fg(mix(accent, GLOW, i / (lines.length - 1)))(line));
+  const tagline = theme.dim("A coding agent for your terminal, with any API key");
+  const pet = shade(PET);
+  let art = [theme.accent(theme.bold("MAXXING CODE"))];
+  if (width >= PET[0]!.length + BIG[0]!.length + 7) {
+    const big = shade(BIG);
+    art = [...pet.map((line, i) => `${line}   ${big[i]}`), `${" ".repeat(PET[0]!.length + 3)}${theme.bold(fg(GLOW)("C O D E"))}  ${tagline}`];
+  } else if (width >= PET[0]!.length + 20) {
+    const side = ["", "", theme.bold(fg(GLOW)("MAXXING CODE")), tagline, "", ""];
+    art = pet.map((line, i) => `${line}   ${side[i]}`);
+  }
+  return ["", ...art, "", ...details.map((d) => theme.dim(d)), ""].map((line) => `  ${line}`);
 }
