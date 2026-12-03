@@ -1,5 +1,8 @@
 # Maxxing Code
 
+[![Release](https://img.shields.io/github/v/release/makushingu/maxxing-code)](https://github.com/makushingu/maxxing-code/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A coding agent for your terminal that works with **any API key**: Anthropic, OpenAI, Google Gemini, OpenRouter, or
 any OpenAI-compatible endpoint (Ollama, vLLM, LM Studio and about 300 hosted providers).
 
@@ -33,7 +36,10 @@ $ maxxing-code
 curl -fsSL https://raw.githubusercontent.com/makushingu/maxxing-code/main/scripts/install.sh | sh
 ```
 
-Linux and macOS (x64 and arm64). On Windows, use WSL. An npm package will follow.
+Linux and macOS (x64 and arm64). On Windows, use WSL. The script checks the checksum of what it downloads and
+installs to `~/.local/bin`. Later, `maxxing-code update` installs the latest release; nothing updates by itself.
+
+From source, with [Bun](https://bun.sh): `bun install && bun run build` gives `dist/maxxing-code`.
 
 ## Start
 
@@ -72,8 +78,15 @@ maxxing-code -c                                            # continue the last s
 
 ## Status
 
-Version 0.1: young, used daily by its authors, expect rough edges. Not in this version: subscription logins (API
-keys only), LSP, plugins and hooks, native Windows, a desktop app.
+Young and moving fast: used daily by its authors, expect rough edges. Versions follow
+[semantic versioning](https://semver.org); until 1.0, a minor version may change a behavior, and the
+[changelog](CHANGELOG.md) says so. Not there yet: subscription logins (API keys only), LSP, plugins and hooks,
+native Windows, a desktop app, an npm package.
+
+## Contributing
+
+Bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see
+[SECURITY.md](SECURITY.md).
 
 ## License
 

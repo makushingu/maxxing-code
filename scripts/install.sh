@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the maxxing-code binary for this machine into ~/.local/bin (or $MAXXING_CODE_INSTALL_DIR).
 # Usage: curl -fsSL https://raw.githubusercontent.com/makushingu/maxxing-code/main/scripts/install.sh | sh
-# A specific version: ... | VERSION=0.1.0 sh
+# A specific version: ... | VERSION=0.4.0 sh
 set -eu
 
 REPO="makushingu/maxxing-code"

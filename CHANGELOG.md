@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.4.0
+What changed in each version, newest first. Versions follow [semantic versioning](https://semver.org); until 1.0,
+a minor version may change a behavior. Each version is a tag (`v0.4.0`) and a
+[release](https://github.com/makushingu/maxxing-code/releases) with its binaries.
 
-Security and fixes.
+## 0.4.0 - 2026-12-03
+
+Security and fixes. **Update from any earlier version**: they are affected by the first point.
 
 - A repository could run a command on your machine as soon as Maxxing Code started in it: its settings file could
   declare itself trusted (`"trustedFolders": [""]`), which started its MCP servers without asking. A project's
@@ -28,7 +32,7 @@ Security and fixes.
 - Removed: reading the context size from an Ollama server. `/connect` asks for the context size of a custom
   endpoint instead, whatever the server.
 
-## 0.3.0
+## 0.3.0 - 2026-12-01
 
 - Local models: the real context size is read from Ollama, with a warning when it is too small (its default of
   4,096 tokens cuts the instructions); a tool call written as text is run as a call; small contexts get shorter
@@ -40,12 +44,12 @@ Security and fixes.
 - Inside: one table for the terminal commands, one place where the model changes, `keys` and `doctor` shared
   between the terminal and the shell, version and repository address written once.
 
-## 0.2.1
+## 0.2.1 - 2026-12-01
 
 - System prompt: says what Maxxing Code is and where its source and documentation are, and has a short section on
   each tool and on how to call tools, written to hold with small and local models too.
 
-## 0.2.0
+## 0.2.0 - 2026-12-01
 
 - `/connect`: add a provider from the terminal, or **Custom API**: any address and key (a local model, a gateway).
   The models are read from the server; `models` and `context` describe an endpoint of your own in the settings.
@@ -55,22 +59,22 @@ Security and fixes.
   Addresses ending in `/sse` use the older SSE transport.
 - A model that writes a tool call as text instead of making it is reported.
 
-## 0.1.3
+## 0.1.3 - 2026-12-01
 
 - `maxxing-code update` installs the latest release in place (checksum verified); `update check` only reports.
   It runs only when asked.
 
-## 0.1.2
+## 0.1.2 - 2026-12-01
 
 - The chosen model is kept: a `model` written by another tool in a `.claude/settings.json` (the one in the home
   folder included) no longer replaces it, and `/new` keeps the model picked with `/model`.
 
-## 0.1.1
+## 0.1.1 - 2026-12-01
 
 - Start screen: large shaded letters in the terminal interface and in the install script, with a compact form for
   narrow terminals. `NO_COLOR` is respected.
 
-## 0.1.0
+## 0.1.0 - 2026-12-01
 
 First version.
 

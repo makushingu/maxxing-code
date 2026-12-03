@@ -35,8 +35,8 @@ Type what you want done and press Enter. The agent reads files, searches, and pr
 it asks before changing a file or running a command:
 
 - **Yes**: this time.
-- **Yes, and always allow…**: also the next times (the rule is saved for the project, see
-  [Permissions](permissions.md)).
+- **Yes, and always allow…**: also the next times (the rule is saved for this folder, in your own
+  settings, see [Permissions](permissions.md)).
 - **No**: the turn stops and waits for you.
 - **No, and say what to do instead**: your sentence goes back to the agent, which adapts.
 
