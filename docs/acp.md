@@ -26,6 +26,10 @@ from the environment of the process or from `~/.maxxing-code/keys.json`.
 | `session/request_permission` | sent for every action that asks: `allow_once`, `allow_always` (when a rule can be saved), `reject_once` |
 | `session/update` | `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `plan`, `current_mode_update`, `available_commands_update`, `usage_update`, and `user_message_chunk` when replaying |
 
+A project's [custom tools](extending.md#custom-tools) and allow rules count only in a folder you trust, as in the
+terminal: open the folder once with `maxxing-code` and accept it, or list it in `trustedFolders` of your settings.
+Your own tools (`~/.maxxing-code/tools/`) are always there.
+
 Not used: the client's file system and terminal methods (the agent works directly in `cwd`), authentication
 methods (keys are local).
 

@@ -46,7 +46,7 @@ Everything lives in plain files. Nothing is required: without any of them, Maxxi
 | `permissions` | `allow`, `ask`, `deny` rule lists | [Permissions](permissions.md) |
 | `providers` | custom endpoints: `protocol`, `baseURL`, `apiKeyEnv`, `name` | [Models](models.md) |
 | `mcpServers` | `command` + `args` + `env`, or `url` + `headers` | [MCP](mcp.md) |
-| `trustedFolders` | folders whose MCP servers and allow rules are used (written when you trust one; your settings only) | [MCP](mcp.md) |
+| `trustedFolders` | folders whose MCP servers, custom tools and allow rules are used (written when you trust one; your settings only) | [MCP](mcp.md) |
 
 Settings files are merged in this order, later ones winning: user, then for each folder from the root down to the
 working directory `.claude/settings.json`, `.claude/settings.local.json`, `.maxxing/settings.json`,

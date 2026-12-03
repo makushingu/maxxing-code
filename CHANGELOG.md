@@ -4,6 +4,12 @@ What changed in each version, newest first. Versions follow [semantic versioning
 a minor version may change a behavior. Each version is a tag (`v0.4.0`) and a
 [release](https://github.com/makushingu/maxxing-code/releases) with its binaries.
 
+## 0.5.1 - 2026-12-03
+
+- Fix: a project that brings only custom tools now gets the question to trust the folder (before, its tools were
+  never loaded in the terminal), and `-p` says when they were left out.
+- Documentation: custom tools under ACP, README introduction. The unused logo file is gone.
+
 ## 0.5.0 - 2026-12-03
 
 - Custom tools: a JSON file in `.maxxing/tools/` (or `~/.maxxing-code/tools/`) that names a command becomes a tool

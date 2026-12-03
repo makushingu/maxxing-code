@@ -9,13 +9,16 @@ import { type Tool, schema } from "./types.ts";
 
 type ToolFile = { description?: string; command?: string; parameters?: Record<string, string | Record<string, unknown>>; required?: string[]; timeout?: number; readOnly?: boolean };
 
-export const customToolDirs = (cwd: string, settings: Settings): string[] =>
-  [join(home(), "tools"), ...(isTrusted(settings, cwd) ? ancestors(cwd).map((dir) => join(dir, ".maxxing", "tools")) : [])].filter((d) => existsSync(d));
+const projectDirs = (cwd: string): string[] => ancestors(cwd).map((dir) => join(dir, ".maxxing", "tools")).filter((d) => existsSync(d));
+
+/** What a project's tool files would run, trusted or not: shown when asking to trust the folder. */
+export const projectTools = (cwd: string): { name: string; command: string }[] =>
+  projectDirs(cwd).flatMap((dir) => readdirSync(dir).filter((e) => e.endsWith(".json")).map((e) => ({ name: basename(e, ".json"), command: String(readJson<ToolFile>(join(dir, e))?.command ?? "") })));
 
 /** Later folders win (a project's tool replaces yours of the same name); a file that is not a usable tool is skipped. */
 export function loadCustomTools(cwd: string, settings: Settings): Tool[] {
   const byName = new Map<string, Tool>();
-  for (const dir of customToolDirs(cwd, settings))
+  for (const dir of [join(home(), "tools"), ...(isTrusted(settings, cwd) ? projectDirs(cwd) : [])].filter((d) => existsSync(d)))
     for (const entry of readdirSync(dir).sort()) {
       const name = basename(entry, ".json");
       const file = entry.endsWith(".json") ? readJson<ToolFile>(join(dir, entry)) : undefined;

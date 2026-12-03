@@ -7,7 +7,8 @@
 
 **[maxxing-code.com](https://maxxing-code.com)** · [Documentation](https://maxxing-code.com/docs/getting-started) · [Changelog](https://maxxing-code.com/changelog)
 
-A coding agent for your terminal that works with **any API key**: Anthropic, OpenAI, Google Gemini, OpenRouter, or
+An open source coding agent for your terminal, small enough to read and easy to make your own. It works with
+**any API key**: Anthropic, OpenAI, Google Gemini, OpenRouter, or
 any OpenAI-compatible endpoint (Ollama, vLLM, LM Studio and about 300 hosted providers).
 
 ```

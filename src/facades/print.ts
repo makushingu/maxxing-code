@@ -4,6 +4,7 @@ import { type StartOptions, createAgent, startSettings } from "../app.ts";
 import { type AgentOptions, silentHost } from "../core/agent.ts";
 import type { AgentEvent } from "../core/events.ts";
 import { isTrusted } from "../core/config.ts";
+import { projectTools } from "../tools/custom.ts";
 import { connectConfigured } from "../mcp/client.ts";
 import type { ImageBlock } from "../providers/types.ts";
 
@@ -31,8 +32,8 @@ export async function runPrint(options: PrintOptions, extra: Partial<AgentOption
   const settings = extra.settings ?? startSettings(options);
   const hub = await connectConfigured(settings, options.cwd);
   for (const server of hub.status) if (server.state === "failed") err(`[MCP server ${server.name} failed: ${server.error}]\n`);
-  if (!isTrusted(settings, options.cwd) && (Object.keys(settings.projectMcpServers ?? {}).length || settings.projectAllow?.length))
-    err("[The MCP servers and allow rules of this folder's files are not used: the folder is not trusted yet (start maxxing-code here once to trust it).]\n");
+  if (!isTrusted(settings, options.cwd) && (Object.keys(settings.projectMcpServers ?? {}).length || settings.projectAllow?.length || projectTools(options.cwd).length))
+    err("[The MCP servers, custom tools and allow rules of this folder's files are not used: the folder is not trusted yet (start maxxing-code here once to trust it).]\n");
   const agent = createAgent(options, silentHost, { ...extra, settings, extraTools: hub.tools, onEvent });
   if (options.json) out(`${JSON.stringify({ type: "session", id: agent.session.id, cwd: agent.cwd, model: agent.model, mode: agent.mode })}\n`);
   const stop = () => agent.interrupt();

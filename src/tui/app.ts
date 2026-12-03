@@ -17,6 +17,7 @@ import { Session, listSessions } from "../core/session.ts";
 import { INSTRUCTION_FILES, expandCommand, loadCommands } from "../core/workspace.ts";
 import { McpHub } from "../mcp/client.ts";
 import type { Effort, ImageBlock, Protocol } from "../providers/types.ts";
+import { projectTools } from "../tools/custom.ts";
 import type { Host, PermissionAnswer, PermissionRequest, Question } from "../tools/types.ts";
 import { errorText } from "../tools/util.ts";
 import { Banner, type Choice, ChoiceDialog, FilterDialog, Footer, TextDialog, ToolBlock, UserBlock, assistantBlock, note } from "./components.ts";
@@ -120,11 +121,13 @@ class App implements Host {
     const servers = { ...this.settings.mcpServers };
     const fromProject = this.settings.projectMcpServers ?? {};
     const rules = this.settings.projectAllow ?? [];
-    if (Object.keys(fromProject).length || rules.length) {
+    const tools = projectTools(this.options.cwd);
+    if (Object.keys(fromProject).length || rules.length || tools.length) {
       let trusted = isTrusted(this.settings, this.options.cwd);
       if (!trusted) {
         const parts: string[] = [];
         if (Object.keys(fromProject).length) parts.push(`MCP servers (they run commands on this machine):\n${Object.entries(fromProject).map(([name, s]) => `  ${name}: ${s.url ?? [s.command, ...(s.args ?? [])].join(" ")}`).join("\n")}`);
+        if (tools.length) parts.push(`Custom tools (they run commands on this machine):\n${tools.map((t) => `  ${t.name}: ${t.command}`).join("\n")}`);
         if (rules.length) parts.push(`Permission rules (allowed without asking):\n${rules.map((r) => `  ${r}`).join("\n")}`);
         const answer = await this.choose("This folder asks for more rights", note(parts.join("\n\n"), theme.text), [
           { value: "yes", label: "Trust this folder", description: "now and next time" },
@@ -505,7 +508,7 @@ class App implements Host {
   private askText = (title: string, placeholder: string) => this.show<string | undefined>((done) => new TextDialog(title, placeholder, done));
 
   async requestPermission(request: PermissionRequest): Promise<PermissionAnswer> {
-    const detail = request.toolName === "bash" ? String(request.input.command) : request.toolName === "edit" || request.toolName === "write" ? previewEdit(request.input) : JSON.stringify(request.input, null, 2).slice(0, 1500);
+    const detail = request.toolName === "bash" ? String(request.input.command) : request.toolName === "edit" || request.toolName === "write" ? previewEdit(request.input) : `${request.access.title}\n${JSON.stringify(request.input, null, 2).slice(0, 1500)}`; // what an MCP or custom tool is, then its arguments
     const choices: Choice[] = [{ value: "allow", label: "Yes" }];
     if (request.suggestion) choices.push({ value: "always", label: request.suggestion === "Edit" ? "Yes, and accept all edits this session" : `Yes, and always allow ${request.suggestion}`, description: request.suggestion === "Edit" ? "" : "saved for this project" });
     choices.push({ value: "deny", label: "No" }, { value: "tell", label: "No, and say what to do instead" });

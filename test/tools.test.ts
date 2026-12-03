@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { silentHost } from "../src/core/agent.ts";
 import { bash } from "../src/tools/bash.ts";
-import { loadCustomTools } from "../src/tools/custom.ts";
+import { loadCustomTools, projectTools } from "../src/tools/custom.ts";
 import { edit, read, replaceOnce, write } from "../src/tools/files.ts";
 import { buildTools } from "../src/tools/index.ts";
 import { glob, grep } from "../src/tools/search.ts";
@@ -147,8 +147,9 @@ test("custom tools: a JSON file and a script become a tool; arguments arrive on 
   writeFileSync(join(dir, "nocommand.json"), JSON.stringify({ description: "x" }));
   writeFileSync(join(dir, "broken.json"), "{ not json");
 
-  // a project's tools are read only in a folder you trust
+  // a project's tools are read only in a folder you trust; what they would run is known before, for the trust question
   expect(loadCustomTools(cwd, {})).toEqual([]);
+  expect(projectTools(cwd).find((t) => t.name === "fails")).toEqual({ name: "fails", command: "echo broken; exit 4" });
   const tools = loadCustomTools(cwd, { trustedFolders: [cwd] });
   expect(tools.map((t) => t.name)).toEqual(["bash", "fails", "greet"]);
   const greet = tools.find((t) => t.name === "greet")!;

@@ -109,7 +109,7 @@ refused unless `readOnly` is true.
 
 Where they live: `~/.maxxing-code/tools/` for every project, `.maxxing/tools/` for one project (it wins on a name
 clash). **A project's tools are read only in a folder you trust**, like its MCP servers: cloning a repository never
-gives it a tool. A file that is not valid is skipped, and a custom tool never replaces a built-in one. Tool files
+gives it a tool. The terminal shows what they would run and asks once; `-p` says when they were left out. A file that is not valid is skipped, and a custom tool never replaces a built-in one. Tool files
 are read when a session starts.
 
 For a tool that keeps a connection open, or that someone already publishes, use an [MCP server](mcp.md) instead.
