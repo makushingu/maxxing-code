@@ -4,6 +4,14 @@ What changed in each version, newest first. Versions follow [semantic versioning
 a minor version may change a behavior. Each version is a tag (`v0.4.0`) and a
 [release](https://github.com/makushingu/maxxing-code/releases) with its binaries.
 
+## 0.5.0 - 2026-12-03
+
+- Custom tools: a JSON file in `.maxxing/tools/` (or `~/.maxxing-code/tools/`) that names a command becomes a tool
+  of the agent. Arguments arrive as JSON on standard input, the output is the result; any language. They ask
+  before running unless marked `readOnly`, "always allow" works by name, and a project's tools are read only in a
+  trusted folder. See [Extending](docs/extending.md#custom-tools).
+- The start screen and the install script show the large letters alone again, without the mascot beside them.
+
 ## 0.4.1 - 2026-12-03
 
 - A mascot: it stands beside the large letters on the start screen and in the install script (beside the name in a

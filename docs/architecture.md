@@ -21,7 +21,7 @@ src/
     repair.ts         tool calls a model wrote as text, read back as calls
   providers/        types.ts is OUR provider interface; aisdk.ts adapts the AI SDK provider packages to it
   catalog/          models.dev, reduced and embedded
-  tools/            one file per family; types.ts is the tool contract
+  tools/            one file per family; types.ts is the tool contract; custom.ts turns your tool files into tools
   mcp/              MCP client → ordinary tools
   facades/          print.ts (-p and --json), acp.ts
   tui/              the interactive terminal (pi-tui)

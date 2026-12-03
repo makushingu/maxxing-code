@@ -333,6 +333,6 @@ export class Permissions {
       }
     }
     if (access.rule === "Edit") return "Edit";
-    return toolName.startsWith("mcp__") ? toolName : undefined;
+    return access.kind === "other" && access.rule === toolName ? toolName : undefined; // an MCP or custom tool
   }
 }

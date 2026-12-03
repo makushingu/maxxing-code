@@ -15,6 +15,7 @@ export function buildTools(options: ToolSetOptions): Tool[] {
   tools.push(todo);
   if (options.skills.length) tools.push(skillTool(options.skills));
   if (!options.subAgent) tools.push(taskTool(options.agentTypes), askUser, exitPlan);
-  tools.push(...(options.extra ?? []));
+  // custom and MCP tools never take the place of a built-in one
+  tools.push(...(options.extra ?? []).filter((extra) => !tools.some((t) => t.name === extra.name)));
   return options.only ? tools.filter((t) => options.only!.includes(t.name)) : tools;
 }

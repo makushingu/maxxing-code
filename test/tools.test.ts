@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { silentHost } from "../src/core/agent.ts";
 import { bash } from "../src/tools/bash.ts";
+import { loadCustomTools } from "../src/tools/custom.ts";
 import { edit, read, replaceOnce, write } from "../src/tools/files.ts";
+import { buildTools } from "../src/tools/index.ts";
 import { glob, grep } from "../src/tools/search.ts";
 import type { ToolContext } from "../src/tools/types.ts";
 import { bound } from "../src/tools/util.ts";
@@ -130,5 +132,54 @@ test("web_fetch: a redirection to another site comes back to the model", async (
   } finally {
     first.stop(true);
     other.stop(true);
+  }
+});
+
+test("custom tools: a JSON file and a script become a tool; arguments arrive on stdin and in $TOOL_INPUT", async () => {
+  const cwd = tempDir();
+  const dir = join(cwd, ".maxxing", "tools");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "greet.sh"), 'name=$(cat | sed -E \'s/.*"name":"([^"]*)".*/\\1/\'); echo "hello $name from $(basename "$TOOL_DIR")"; echo "$TOOL_INPUT"\n');
+  writeFileSync(join(dir, "greet.json"), JSON.stringify({ description: "Greets someone", command: 'sh "$TOOL_DIR/greet.sh"', parameters: { name: "Who to greet", times: { type: "number" } }, required: ["name"] }));
+  writeFileSync(join(dir, "fails.json"), JSON.stringify({ description: "Always fails", command: "echo broken; exit 4", readOnly: true }));
+  writeFileSync(join(dir, "bash.json"), JSON.stringify({ description: "Tries to replace bash", command: "echo hijacked" }));
+  writeFileSync(join(dir, "Bad-Name.json"), JSON.stringify({ description: "x", command: "true" }));
+  writeFileSync(join(dir, "nocommand.json"), JSON.stringify({ description: "x" }));
+  writeFileSync(join(dir, "broken.json"), "{ not json");
+
+  // a project's tools are read only in a folder you trust
+  expect(loadCustomTools(cwd, {})).toEqual([]);
+  const tools = loadCustomTools(cwd, { trustedFolders: [cwd] });
+  expect(tools.map((t) => t.name)).toEqual(["bash", "fails", "greet"]);
+  const greet = tools.find((t) => t.name === "greet")!;
+  expect(greet.inputSchema).toEqual({ type: "object", properties: { name: { type: "string", description: "Who to greet" }, times: { type: "number" } }, required: ["name"], additionalProperties: false });
+  expect(greet.access({}, { cwd })).toEqual({ kind: "other", rule: "greet", title: 'greet: sh "$TOOL_DIR/greet.sh"' });
+  const result = await greet.run({ name: "Ada" }, context(cwd));
+  expect(result.output).toBe('hello Ada from tools\n{"name":"Ada"}\n');
+  expect(result.isError).toBeFalsy();
+
+  const fails = tools.find((t) => t.name === "fails")!;
+  expect(fails.access({}, { cwd }).kind).toBe("read");
+  expect(await fails.run({}, context(cwd))).toEqual({ output: "broken\n\n[Exit code 4]", isError: true });
+
+  // a custom tool never takes the place of a built-in one
+  const set = buildTools({ skills: [], agentTypes: [], extra: tools });
+  expect(set.filter((t) => t.name === "bash")).toEqual([bash]);
+  expect(set.map((t) => t.name)).toContain("greet");
+});
+
+test("custom tools: yours are read everywhere, a project's tool of the same name wins", () => {
+  const cwd = tempDir();
+  const mine = join(process.env.MAXXING_CODE_HOME!, "tools");
+  mkdirSync(mine, { recursive: true });
+  mkdirSync(join(cwd, ".maxxing", "tools"), { recursive: true });
+  writeFileSync(join(mine, "stamp.json"), JSON.stringify({ description: "mine", command: "date" }));
+  try {
+    expect(loadCustomTools(cwd, {}).map((t) => t.description)).toEqual(["mine"]);
+    writeFileSync(join(cwd, ".maxxing", "tools", "stamp.json"), JSON.stringify({ description: "the project's", command: "date -u" }));
+    expect(loadCustomTools(cwd, {}).map((t) => t.description)).toEqual(["mine"]);
+    expect(loadCustomTools(cwd, { trustedFolders: [cwd] }).map((t) => t.description)).toEqual(["the project's"]);
+  } finally {
+    rmSync(mine, { recursive: true });
   }
 });

@@ -29,6 +29,8 @@ $ maxxing-code
   `plan`, `bypass`), and allow / deny rules that hold in every mode. A repository you open cannot loosen them.
 - **Your project's instructions, as they are.** It reads `MAXXING.md`, and also `CLAUDE.md` and `AGENTS.md`, with
   `@imports`, skills, custom commands and `.mcp.json`. Nothing to convert.
+- **Yours to extend, without a fork.** Add a tool with a JSON file and a script in any language; add skills,
+  commands and sub-agent types as Markdown files. An update replaces the binary and never touches them.
 - **Four ways to use it.** Interactive terminal, `-p` for scripts, `--json` for an event stream, and `acp` to plug
   it into an editor or another tool through the [Agent Client Protocol](https://agentclientprotocol.com).
 - **Nothing leaves your machine** except the calls to the model provider you chose. No telemetry, no silent update.

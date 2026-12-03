@@ -5,6 +5,7 @@
 import { costOf, modelInfo } from "../catalog/index.ts";
 import { resolveProvider } from "../providers/index.ts";
 import { type Effort, type ImageBlock, type Message, type Provider, ProviderError, type TextBlock, type ThinkingBlock, type ToolCallBlock, type ToolResultBlock, type Usage, emptyUsage } from "../providers/types.ts";
+import { loadCustomTools } from "../tools/custom.ts";
 import { buildTools } from "../tools/index.ts";
 import type { Display, Host, PermissionAnswer, SubAgentRequest, Todo, Tool, ToolContext } from "../tools/types.ts";
 import { errorText } from "../tools/util.ts";
@@ -103,7 +104,7 @@ export class Agent {
   }
 
   private buildTools(): Tool[] {
-    return buildTools({ skills: this.skills, agentTypes: this.agentTypes, subAgent: this.options.subAgent !== undefined, extra: this.options.extraTools, only: this.options.onlyTools });
+    return buildTools({ skills: this.skills, agentTypes: this.agentTypes, subAgent: this.options.subAgent !== undefined, extra: [...loadCustomTools(this.cwd, this.options.settings), ...(this.options.extraTools ?? [])], only: this.options.onlyTools });
   }
 
   /** Reloads instruction files, skills and tools (after /init, a new MCP server…). */

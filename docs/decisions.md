@@ -54,6 +54,12 @@ Deny rules hold in every mode, bypass included. Compound shell commands are spli
 Killing a build or a test suite at an arbitrary timeout wastes the work and confuses the model. At the timeout the
 command keeps running, its output goes to a log file, and the model is told where to look.
 
+## Custom tools are files, not plugins
+A tool you add is a JSON file naming a command (see [Extending](extending.md#custom-tools)): arguments on standard
+input, the result on standard output. No plugin API to keep stable, no code loaded into the agent, any language,
+and it goes through the same permissions and shell runner as `bash`. A project's tool files count only in a
+trusted folder. Everything you customize is a file of yours, so an update has nothing to merge.
+
 ## Not there
 Subscription logins, LSP, plugins and hooks, native Windows, a desktop app, session sharing, an HTTP server, a
 sandbox on macOS. Each can come later; none is needed to be good. (Sign-in for remote MCP servers came in 0.2.)

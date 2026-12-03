@@ -19,6 +19,7 @@ so rules, logs and habits carry over.
 | `skill` | Loads the instructions of a skill. Present when skills exist. | none |
 | `exit_plan` | In plan mode: presents the plan for your approval. | none |
 | `mcp__<server>__<tool>` | Tools of the MCP servers you connected. | by name |
+| your own | [Custom tools](extending.md#custom-tools): a JSON file and a script. | by name |
 
 ## Behaviors worth knowing
 

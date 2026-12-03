@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Session } from "../src/core/session.ts";
 import { ProviderError, type ProviderEvent } from "../src/providers/types.ts";
@@ -210,4 +210,27 @@ test("going back to an earlier message brings back that branch's task list", asy
   agent.moveTo(back);
   expect(agent.todos[0]!.content).toBe("one");
   expect(agent.session.meta<{ content: string }[]>("todos")![0]!.content).toBe("one");
+});
+
+test("custom tools: the model sees and calls them; asked first, then covered by 'always'; refused in plan mode; reloaded", async () => {
+  const cwd = tempDir();
+  mkdirSync(join(cwd, ".maxxing", "tools"), { recursive: true });
+  writeFileSync(join(cwd, ".maxxing", "tools", "count_words.json"), JSON.stringify({ description: "Counts the words of a text", command: "cat | wc -c", parameters: { text: "The text" } }));
+  const asked: { title: string; suggestion?: string }[] = [];
+  const host = { requestPermission: async (r: any) => (asked.push({ title: r.access.title, suggestion: r.suggestion }), { behavior: "always" as const }), askUser: async () => "x", approvePlan: async () => ({ approved: true }) };
+  const { agent, provider } = makeAgent([calls(call("count_words", { text: "ab" })), calls(call("count_words", { text: "abc" })), say("done"), calls(call("count_words", { text: "x" })), say("planned")], { cwd, mode: "default", host, settings: { trustedFolders: [cwd] } });
+  expect((await agent.prompt({ text: "go" })).reason).toBe("done");
+  const declared = provider.requests[0]!.tools!.find((t) => t.name === "count_words")!;
+  expect(declared).toMatchObject({ description: "Counts the words of a text", inputSchema: { required: ["text"] } });
+  expect(asked).toEqual([{ title: "count_words: cat | wc -c", suggestion: "count_words" }]);
+  const outputs = provider.requests.slice(1, 3).map((r) => (r.messages.at(-1)!.content[0] as any).output.trim());
+  expect(outputs).toEqual([String(JSON.stringify({ text: "ab" }).length), String(JSON.stringify({ text: "abc" }).length)]);
+
+  agent.permissions.mode = "plan";
+  await agent.prompt({ text: "again" });
+  expect((provider.requests.at(-1)!.messages.at(-1)!.content[0] as any).output).toContain("Plan mode is on");
+
+  writeFileSync(join(cwd, ".maxxing", "tools", "second.json"), JSON.stringify({ description: "Another", command: "true" }));
+  agent.reload();
+  expect(agent.tools.map((t) => t.name)).toContain("second");
 });
