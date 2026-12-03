@@ -4,6 +4,12 @@ What changed in each version, newest first. Versions follow [semantic versioning
 a minor version may change a behavior. Each version is a tag (`v0.4.0`) and a
 [release](https://github.com/makushingu/maxxing-code/releases) with its binaries.
 
+## Unreleased
+
+- The site is [maxxing-code.com](https://maxxing-code.com), with the documentation. Install with
+  `curl -fsSL https://maxxing-code.com/install | sh` (the same script; the site counts its downloads per day and
+  country, nothing else).
+
 ## 0.4.0 - 2026-12-03
 
 Security and fixes. **Update from any earlier version**: they are affected by the first point.

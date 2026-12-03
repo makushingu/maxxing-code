@@ -3,6 +3,8 @@
 [![Release](https://img.shields.io/github/v/release/makushingu/maxxing-code)](https://github.com/makushingu/maxxing-code/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+**[maxxing-code.com](https://maxxing-code.com)** · [Documentation](https://maxxing-code.com/docs/getting-started) · [Changelog](https://maxxing-code.com/changelog)
+
 A coding agent for your terminal that works with **any API key**: Anthropic, OpenAI, Google Gemini, OpenRouter, or
 any OpenAI-compatible endpoint (Ollama, vLLM, LM Studio and about 300 hosted providers).
 
@@ -33,7 +35,7 @@ $ maxxing-code
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/makushingu/maxxing-code/main/scripts/install.sh | sh
+curl -fsSL https://maxxing-code.com/install | sh
 ```
 
 Linux and macOS (x64 and arm64). On Windows, use WSL. The script checks the checksum of what it downloads and

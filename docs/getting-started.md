@@ -3,11 +3,12 @@
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/makushingu/maxxing-code/main/scripts/install.sh | sh
+curl -fsSL https://maxxing-code.com/install | sh
 ```
 
 The script downloads the binary for your system (Linux or macOS, x64 or arm64), checks its checksum and puts it in
-`~/.local/bin`. From source: `bun install && bun run build` gives
+`~/.local/bin`. `maxxing-code.com/install` is the script of this repository (`scripts/install.sh`); the site counts its
+downloads per day and country, and keeps nothing else. The binary itself comes from the GitHub release. From source: `bun install && bun run build` gives
 `dist/maxxing-code`.
 
 `maxxing-code doctor` checks the installation. `maxxing-code update` installs the latest release (checksum verified)
