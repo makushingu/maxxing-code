@@ -3,7 +3,7 @@
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/romainmaxxing/maxxing-code/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/makushingu/maxxing-code/main/scripts/install.sh | sh
 ```
 
 The script downloads the binary for your system (Linux or macOS, x64 or arm64), checks its checksum and puts it in
