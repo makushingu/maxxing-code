@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import * as acp from "@agentclientprotocol/sdk";
+import * as acp from "@agentclientprotocol/sdk/unstable";
 import { createAcpApp } from "../src/facades/acp.ts";
 import { call, calls, say, scripted, tempDir } from "./helpers.ts";
 
@@ -53,6 +53,33 @@ test("initialize, new session, prompt with a tool call, permission, usage in _me
   expect(again.updates.map((u) => u.sessionUpdate).slice(0, 4)).toEqual(["user_message_chunk", "tool_call", "tool_call_update", "agent_message_chunk"]);
   const listed = await again.agent.request(acp.AGENT_METHODS.session_list, { cwd });
   expect(listed.sessions.map((s) => s.sessionId)).toContain(session.sessionId);
+});
+
+test("fork: a copy of the conversation that goes its own way", async () => {
+  const cwd = tempDir();
+  const { agent, provider } = connect([say("hello"), say("from the fork"), say("from the original")]);
+  const init = await agent.request(acp.AGENT_METHODS.initialize, { protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: {} });
+  expect(init.agentCapabilities?.sessionCapabilities?.fork).toEqual({});
+  const { sessionId } = await agent.request(acp.AGENT_METHODS.session_new, { cwd, mcpServers: [] });
+  await agent.request(acp.AGENT_METHODS.session_prompt, { sessionId, prompt: [{ type: "text", text: "first" }] });
+
+  const fork = await agent.request(acp.AGENT_METHODS.session_fork, { sessionId, cwd, mcpServers: [] });
+  expect(fork.sessionId).not.toBe(sessionId);
+  expect(fork.modes?.currentModeId).toBe("default");
+  await agent.request(acp.AGENT_METHODS.session_prompt, { sessionId: fork.sessionId, prompt: [{ type: "text", text: "aside" }] });
+  const texts = (i: number) => provider.requests[i]!.messages.map((m) => (m.content[0] as any).text);
+  expect(texts(1)).toEqual(["first", "hello", "aside"]);
+  await agent.request(acp.AGENT_METHODS.session_prompt, { sessionId, prompt: [{ type: "text", text: "second" }] });
+  expect(texts(2)).toEqual(["first", "hello", "second"]);
+
+  // from another process: the fork is read from disk, an unknown id is refused
+  const other = connect([say("again")]);
+  await other.agent.request(acp.AGENT_METHODS.initialize, { protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: {} });
+  const second = await other.agent.request(acp.AGENT_METHODS.session_fork, { sessionId: fork.sessionId, cwd, mcpServers: [] });
+  await other.agent.request(acp.AGENT_METHODS.session_prompt, { sessionId: second.sessionId, prompt: [{ type: "text", text: "more" }] });
+  expect(other.provider.requests[0]!.messages.map((m) => (m.content[0] as any).text)).toEqual(["first", "hello", "aside", "from the fork", "more"]);
+  const refused = await other.agent.request(acp.AGENT_METHODS.session_fork, { sessionId: "nope", cwd, mcpServers: [] }).then(() => "", (e: Error) => e.message);
+  expect(refused).toContain("No session nope");
 });
 
 test("modes, denial, cancel, questions and plan approval", async () => {

@@ -87,6 +87,15 @@ export class Session {
     return out;
   }
 
+  /** A new session file holding this session's current branch; the copy then goes its own way (ACP `session/fork`). */
+  fork(cwd: string = this.header.cwd): Session {
+    const copy = Session.create(cwd, { parentSession: this.id });
+    const entries = this.branch();
+    if (copy.path) writeFileSync(copy.path, `${[copy.header, ...entries].map((e) => JSON.stringify(e)).join("\n")}\n`);
+    for (const entry of entries) copy.apply(entry);
+    return copy;
+  }
+
   /** Continue from an earlier entry: what came after stays in the file as another branch. */
   moveTo(target: string | null): void {
     this.append({ type: "leaf", target });

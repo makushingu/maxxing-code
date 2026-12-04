@@ -2,7 +2,7 @@
 // (Harness Maxxing, Zed, JetBrains…). Built on the official SDK. What ACP does
 // not carry (tokens and cost of each model call) goes in `_meta["maxxing-code"]`.
 import { Readable, Writable } from "node:stream";
-import * as acp from "@agentclientprotocol/sdk";
+import * as acp from "@agentclientprotocol/sdk/unstable";
 import { type StartOptions, createAgent, startSettings } from "../app.ts";
 import { configuredProviders, listModels, modelInfo } from "../catalog/index.ts";
 import type { Agent, AgentOptions, UserInput } from "../core/agent.ts";
@@ -171,7 +171,7 @@ export function createAcpApp(extra: Partial<AgentOptions> = {}, sessions = new M
     .onRequest(acp.AGENT_METHODS.initialize, ({ params }) => ({
       protocolVersion: Math.min(params.protocolVersion, acp.PROTOCOL_VERSION),
       agentInfo: { name: "maxxing-code", title: "Maxxing Code", version: VERSION },
-      agentCapabilities: { loadSession: true, promptCapabilities: { image: true, embeddedContext: true }, mcpCapabilities: { http: true }, sessionCapabilities: { list: {} } },
+      agentCapabilities: { loadSession: true, promptCapabilities: { image: true, embeddedContext: true }, mcpCapabilities: { http: true }, sessionCapabilities: { list: {}, fork: {} } },
       authMethods: [],
     }))
     .onRequest(acp.AGENT_METHODS.session_new, async ({ params, client }) => {
@@ -184,6 +184,13 @@ export function createAcpApp(extra: Partial<AgentOptions> = {}, sessions = new M
       const live = sessions.get(found.id) ?? (await open(client, params, Session.open(found.path)));
       await replay(client, live);
       return { modes: modes(live.agent), configOptions: configOptions(live.agent, live.cwd) };
+    })
+    .onRequest(acp.AGENT_METHODS.session_fork, async ({ params, client }) => {
+      const found = sessions.has(params.sessionId) ? undefined : findSession(params.sessionId);
+      const source = sessions.get(params.sessionId)?.agent.session ?? (found && found.id === params.sessionId ? Session.open(found.path) : undefined);
+      if (!source) throw acp.RequestError.invalidParams(undefined, `No session ${params.sessionId}`);
+      const live = await open(client, params, source.fork(params.cwd));
+      return { sessionId: live.agent.session.id, modes: modes(live.agent), configOptions: configOptions(live.agent, live.cwd) };
     })
     .onRequest(acp.AGENT_METHODS.session_list, ({ params }) => ({
       sessions: listSessions(params.cwd ?? undefined).slice(0, 100).map((s) => ({ sessionId: s.id, cwd: s.cwd, title: s.title, updatedAt: new Date(s.updatedAt).toISOString() })),

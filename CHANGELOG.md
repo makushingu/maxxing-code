@@ -6,6 +6,8 @@ a minor version may change a behavior. Each version is a tag (`v0.4.0`) and a
 
 ## Unreleased
 
+- ACP: `session/fork` copies a session's conversation into a new session that goes its own way (for a side
+  question or another try), in the same process or from disk.
 - A new logo (`docs/assets/logo.svg`) and README banner.
 
 ## 0.5.1 - 2026-12-03

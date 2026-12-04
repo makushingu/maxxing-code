@@ -15,10 +15,11 @@ from the environment of the process or from `~/.maxxing-code/keys.json`.
 
 | ACP | Support |
 |---|---|
-| `initialize` | protocol 1; capabilities: `loadSession`, images and embedded context in prompts, HTTP MCP servers, session list |
+| `initialize` | protocol 1; capabilities: `loadSession`, images and embedded context in prompts, HTTP MCP servers, session list, session fork |
 | `session/new` | `cwd`, `mcpServers` (stdio and HTTP; started without a trust question: they are the client's choice) |
 | `session/load` | reopens a saved session and replays its history as updates |
 | `session/list` | saved sessions, optionally of one `cwd` |
+| `session/fork` | a new session holding a copy of the conversation so far (a side question, another try); the original is untouched. Unstable in ACP: clients built on the stable SDK need its `unstable` entry |
 | `session/prompt` | text, images, `resource_link` (turned into a file mention), embedded text resources |
 | `session/cancel` | interrupts the turn; the prompt answers `cancelled` |
 | `session/set_mode` | `default`, `accept-edits`, `plan`, `bypass`; the agent reports mode changes with `current_mode_update` |
@@ -81,5 +82,5 @@ answers with a JSON-RPC error whose `data.details` is the message.
 
 On `tool_call`: `_meta["maxxing-code"].toolName` is the exact tool name (`bash`, `edit`, `mcp__server__tool`…).
 
-In `session/new` and `session/load`, a client may pass `_meta: { "maxxing-code": { "model", "effort", "mode" } }`
+In `session/new`, `session/load` and `session/fork`, a client may pass `_meta: { "maxxing-code": { "model", "effort", "mode" } }`
 to choose them before the first prompt. Without it: the `MAXXING_CODE_MODEL` variable, then the user's settings.
