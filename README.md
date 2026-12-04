@@ -1,4 +1,4 @@
-<p align="center"><a href="https://maxxing-code.com"><img src="docs/assets/banner.jpg" alt="Maxxing Code: a coding agent for your terminal, with any API key" width="100%"></a></p>
+<p align="center"><a href="https://maxxing-code.com"><img src="docs/assets/banner.png" alt="Maxxing Code: a coding agent for your terminal, with any API key" width="100%"></a></p>
 
 # Maxxing Code
 
